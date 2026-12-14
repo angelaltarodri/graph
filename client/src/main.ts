@@ -46,6 +46,7 @@ import {
   FolderGit2,
   Waypoints,
   CircleHelp,
+  Link2,
 } from 'lucide-angular';
 import { App } from './app';
 
@@ -97,6 +98,7 @@ bootstrapApplication(App, {
         FolderGit2,
         Waypoints,
         CircleHelp,
+        Link2,
       }),
     ),
   ],

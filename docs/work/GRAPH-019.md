@@ -13,6 +13,7 @@ A developer can select an operation in an unfamiliar application, follow a short
 2. **Architecture**. Separate the portable evidence model from compiler, HTTP and storage dependencies. Keep framework recognition in adapters, separate snapshot reads from scan work, and test boundaries and UI navigation independently.
 3. **Control flow**. Reconstruct order, conditions, joins, loops and early exits within selected operations. Exercise helpers and inferred dispatch. Retain incomplete paths and verify incremental parity.
 4. **Business Flow**. Show a readable sequence with collapsible decisions, source links, effects and related test evidence. Verify the same view on independent operations. Avoid claiming a transaction outcome from save sites.
+   - **4.1. Restorable views and operation context**. Distinguish application code from test setup, follow bounded delegations and reopen evidence at the selected step.
 5. **Scenario selection**. Let a developer supply request values and assumptions about stored state. Highlight reachable paths, preserve unknown alternatives and explain each exclusion. Include explicit values, defaults and rejection cases.
 
 This is a delivery estimate. Runtime observations, complete [failure modeling](GRAPH-008.md) and [TypeScript support](GRAPH-018.md) have separate acceptance criteria.
@@ -24,5 +25,7 @@ Milestones 1 and 2 are implemented and validated locally. See [the portability s
 Milestone 3 provides [statement-level control flow](../user-guide.md#follow-control-flow), with [validation and limits](../experiments/EXP-006.md). The diagram exposes branch choices and call navigation. It does not yet propagate input values or combine multiple methods into a business narrative.
 
 Milestone 4 provides [Business flow](../user-guide.md#read-a-business-flow). It summarizes a method and opens related calls individually. Captions are inferred from source. Expand checks, inspect exits and open evidence for local data access or tests. See the [diagram study](../experiments/EXP-007.md).
+
+Milestone 4.1 adds [view links](../user-guide.md#reopen-a-view), test context, selected framework captions, registration evidence, a bounded operation overview and a detailed view of the owning method. See [validation and limits](../experiments/EXP-008.md).
 
 Next, implement milestone 5. Keep supplied values separate from stored-state assumptions. Test explicit values, fallback branches and rejection paths against independent operations. Keep both outcomes when the evidence is insufficient to exclude one.

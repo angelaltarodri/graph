@@ -28,6 +28,7 @@ assert.ok(
 const projection = process.argv.includes('--business')
   ? await import('../src/features/business-flow/business-model.ts')
   : null;
+const operations = projection ? await import('../src/features/business-flow/operation.ts') : null;
 const port = process.env.GRAPH_TEST_PORT || '5199',
   url = 'http://127.0.0.1:' + port;
 const catalog = new DatabaseSync(join(process.env.GRAPH_DATA || '.graph', 'graph.db'), { readOnly: true });
@@ -129,8 +130,15 @@ try {
     assert.ok(flow.first != null && flow.steps.length > 0);
     const hashes = [...digest(view), checksum(lineage), checksum(flow)];
     if (projection) {
-      const summary = projection.businessFlow(flow, lineage);
-      assert.equal(summary.visible.size, flow.steps.length);
+      const combined = await operations.operation(
+        flow,
+        !!methods[0].endpoint,
+        (id) => api(repoId + '/control-flow?snapshot=' + view.id + '&id=' + encodeURIComponent(id)),
+        new Map(view.nodes.map((n) => [n.id, n])),
+        (n) => n.name,
+      );
+      const summary = projection.businessFlow(combined, lineage);
+      assert.equal(summary.visible.size, combined.steps.length);
       hashes.push(checksum([summary.flow, [...summary.blocks]]));
     }
     return hashes;

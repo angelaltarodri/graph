@@ -1,8 +1,16 @@
-import { Component, HostListener } from '@angular/core';
+import { Component, HostListener, ViewChild, ChangeDetectorRef, NgZone, ElementRef } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer } from '@angular/platform-browser';
 import { LucideAngularModule } from 'lucide-angular';
+import { ViewHistory, ViewState, link, readView, references, key } from './features/navigation/view-link';
+import {
+  classify,
+  labels as purposeLabels,
+  Purpose,
+  searchResults,
+  testing,
+} from './features/navigation/purpose';
 import { indexEntryPoints, EntryGroup } from './features/navigation/entry-points';
 import { Canvas } from './canvas';
 import { ControlFlowView } from './features/control-flow/control-flow';
@@ -44,6 +52,7 @@ type Dialog =
   | 'info'
   | 'history'
   | 'edge'
+  | 'share'
   | 'shortcuts'
   | '';
 type Item = { v: Vertex; depth: number };
@@ -57,7 +66,11 @@ const q = encodeURIComponent;
   templateUrl: 'app.html',
 })
 export class App {
-  constructor(public sanitizer: DomSanitizer) {}
+  constructor(
+    public sanitizer: DomSanitizer,
+    private cd: ChangeDetectorRef,
+    private zone: NgZone,
+  ) {}
   catalog: Catalog = { spaces: [], repos: [] };
   space = 'self';
   repo?: Repo;
@@ -88,6 +101,11 @@ export class App {
   children = new Map<string, Vertex[]>();
   expanded = new Set<string>();
   tree: Item[] = [];
+  roles = new Map<string, Purpose>();
+  testing = testing;
+  purpose(v: Vertex) {
+    return purposeLabels[this.roles.get(v.id) ?? 'unknown'];
+  }
   types = kinds;
   icons = icons;
   statuses = statuses;
@@ -187,7 +205,7 @@ export class App {
   }
   get priorFlow() {
     const previous = this.backStack.at(-1);
-    return !this.showOld && previous?.kind === 'method' ? previous : undefined;
+    return !this.showOld && (previous?.kind === 'method' || previous?.kind === 'test') ? previous : undefined;
   }
   get canBack() {
     return this.backStack.length > 0;
@@ -215,23 +233,256 @@ export class App {
       .includes(str.trim().toLowerCase());
   }
 
+  @ViewChild('treePanel') treePanel?: ElementRef<HTMLElement>;
+  @ViewChild('listPanel') listPanel?: ElementRef<HTMLElement>;
+  treeOffset = 0;
+  listOffset = 0;
+  guardList = false;
+  @ViewChild(Canvas) map?: Canvas;
+  @ViewChild(ControlFlowView) flow?: ControlFlowView;
+  @ViewChild(LineageView) lineage?: LineageView;
+  private navigation = new ViewHistory();
+  private restoring = false;
+  private navigationId = 0;
+  private sourceTicket = 0;
+  private refCache = new WeakMap<Snapshot, ReturnType<typeof references>>();
+  private refs(s: Snapshot) {
+    if (!this.refCache.has(s)) this.refCache.set(s, references(s.nodes));
+    return this.refCache.get(s)!;
+  }
+  private view(): ViewState | undefined {
+    if (!this.repo || !this.s || this.busy || this.restoring) return;
+    const ref = (v?: Vertex) => (v ? key(v.id) : undefined);
+    const code = this.dialogs === 'code' ? this.code : undefined;
+    const v: ViewState = {
+      repo: this.repo.id,
+      space: this.space,
+      rev: this.rev,
+      page: this.page,
+      mode: this.mode,
+      focus: ref(this.focus),
+      old: this.showOld,
+      selection: ref(this.selection),
+      before: !!this.selection && !!this.base && this.selectionVersion === this.base,
+      source: ref(code?.v),
+      content: code ? key(code.v.hash + '/' + code.v.line) : undefined,
+      collapsed: innerWidth > 800 && !this.sidebar,
+      tree: (this.treePanel && this.treeOffset) || undefined,
+      prior: !!code && code.version === this.base,
+      line: code?.target,
+    };
+    if (this.base) v.base = this.against;
+    if (this.selection) {
+      v.relations = this.relationQuery;
+      v.guards = this.guardQuery;
+      v.guardList = this.guardList;
+    }
+    if (this.page !== 'map') {
+      const limit = this.page === 'tests' ? this.testLimit : this.changeLimit;
+      if (limit > 100) v.limit = limit;
+      if (this.listOffset) v.scroll = this.listOffset;
+    }
+    if (this.page === 'tests') Object.assign(v, { filter: this.testFilter, query: this.testQuery });
+    else if (this.page === 'diff') Object.assign(v, { filter: this.changeFilter, query: this.changeQuery });
+    else {
+      v.search = this.search;
+      v.entries = this.entries;
+      if (this.entries) v.controller = this.openController ? key(this.openController) : undefined;
+      else v.files = [...this.expanded].map(key).join(',') || '-';
+      v.wide = this.wide;
+      v.hideTests = !this.showTests;
+      if (this.flow) {
+        if (!this.flow.data && !this.flow.error) return;
+        Object.assign(v, this.flow.capture());
+      } else if (this.lineage) {
+        if (this.lineage.busy) return;
+        Object.assign(v, this.lineage.capture());
+      } else if (this.map?.width) Object.assign(v, this.map.position());
+    }
+    return v;
+  }
+
+  ngAfterViewChecked() {
+    if (this.error) return;
+    const current = this.view();
+    if (current) this.zone.runOutsideAngular(() => this.navigation.update(current));
+  }
+  shareUrl(frozen: boolean) {
+    const v = this.view();
+    if (!v) return '';
+    if (frozen) {
+      v.rev = 's:' + this.s!.id;
+      if (this.base) v.base = 's:' + this.base.id;
+    } else if (!v.rev.startsWith('b:')) v.rev = 'local';
+    return location.origin + location.pathname + link(v);
+  }
+  async copyLink(input: HTMLInputElement) {
+    input.select();
+    try {
+      await navigator.clipboard.writeText(input.value);
+      this.notice('Link copied');
+    } catch {
+      this.notice('Link selected. Press ⌘ C or Ctrl C to copy.');
+    }
+  }
+  @HostListener('window:pagehide')
+  flushLocation() {
+    this.navigation.flush();
+  }
+  @HostListener('window:popstate')
+  restoreView() {
+    return this.applyView(readView(location.hash));
+  }
+  private async applyView(v?: ViewState, refreshing = false) {
+    const seq = ++this.navigationId;
+    this.navigation.cancel();
+    this.restoring = true;
+    ++this.sourceTicket;
+    try {
+      const repo = this.catalog.repos.find((r) => r.id === v?.repo && r.workspace === v?.space);
+      if (!v || !repo) {
+        this.error =
+          'This view link is invalid or its repository is unavailable. Choose a registered repository.';
+        return;
+      }
+      this.error = '';
+      this.dialog('');
+      this.selection = undefined;
+      this.showOld = false;
+      this.space = repo.workspace;
+      if (!this.s || this.repo?.id !== repo.id || this.rev !== v.rev || this.busy) {
+        await this.chooseRepo(repo, v.rev);
+        if (seq !== this.navigationId || !this.s || this.error) return;
+      }
+      this.page = v.page;
+      this.sidebar = innerWidth > 800 && !v.collapsed;
+      if (v.base && (!this.base || v.base !== this.against)) {
+        this.against = v.base;
+        await this.compareVersions();
+        if (seq !== this.navigationId || this.error) return;
+      } else if (!v.base) {
+        this.base = undefined;
+        this.changes.clear();
+      }
+      this.showOld = !!(v.old && this.base);
+      const snapshot = this.graphSource!;
+      const refs = this.refs(snapshot);
+      const focus = v.focus ? refs.get(v.focus) : undefined;
+      if (v.focus && !focus) {
+        this.notice('This symbol is missing in this version. Showing the repository entry point.');
+      }
+      this.mode = v.mode;
+      this.focus = focus ?? this.bestFocus();
+      if (!refreshing) this.backStack = [];
+      this.callFocus = undefined;
+      this.showTests = !v.hideTests;
+      this.wide = !!v.wide;
+      this.entries = !!v.entries;
+      this.search = v.search ?? '';
+      this.expanded.clear();
+      if (this.focus && !this.showOld) this.reveal(this.focus);
+      if (v.files) {
+        this.expanded.clear();
+        for (const hash of v.files.split(',')) {
+          const n = refs.get(hash);
+          if (n) this.expanded.add(n.id);
+        }
+      }
+      this.openController = this.controllers.find((c) => key(c.id) === v.controller)?.id ?? '';
+      this.populate();
+      const limit = Math.max(100, Math.floor(v.limit ?? 100));
+      if (v.page === 'tests') {
+        this.testLimit = limit;
+        this.testFilter = v.filter ?? '';
+        this.testQuery = v.query ?? '';
+      }
+      if (v.page === 'diff') {
+        this.changeLimit = limit;
+        this.changeFilter = v.filter ?? '';
+        this.changeQuery = v.query ?? '';
+      }
+      this.render();
+      if (v.selection) {
+        const snap = v.before ? this.base : this.s;
+        const selected = snap && this.refs(snap).get(v.selection);
+        if (selected) {
+          this.inspect(selected, snap);
+          this.guardList = !!v.guardList;
+          this.guardQuery = v.guards ?? '';
+          this.relationQuery = v.relations ?? '';
+          this.filterRelations();
+        } else this.notice('The linked selection is unavailable.');
+      }
+      this.cd.detectChanges();
+      await Promise.all([this.flow?.ready, this.lineage?.ready]);
+      if (seq !== this.navigationId) return;
+      let valid = !!focus;
+      if (this.flow && valid) {
+        valid = this.flow.restoreLink(v);
+        if (!valid) this.notice('The flow changed. Showing its first available step.');
+      }
+      if (this.lineage && valid && !this.lineage.restore(v)) {
+        this.notice('The linked table or access is unavailable in this version.');
+        valid = false;
+      }
+      this.cd.detectChanges();
+      await new Promise<void>((done) => requestAnimationFrame(() => done()));
+      if (seq !== this.navigationId) return;
+      this.treeOffset = v.tree ?? 0;
+      this.listOffset = v.scroll ?? 0;
+      if (v.tree != null) this.treePanel?.nativeElement.scrollTo(0, v.tree);
+      this.listPanel?.nativeElement.scrollTo(0, this.listOffset);
+      if (valid) {
+        this.map?.restore(v);
+        this.lineage?.restorePosition(v);
+        this.flow?.restorePosition(v);
+      }
+      if (v.source) {
+        const snap = v.prior ? this.base : this.s;
+        const source = snap && this.refs(snap).get(v.source);
+        if (source && v.content && key(source.hash + '/' + source.line) !== v.content)
+          this.notice('The linked source changed. Select a line in the current version.');
+        else if (source) await this.source(source, snap, v.line);
+        else this.notice('The linked source is unavailable.');
+      }
+    } catch (e) {
+      if (seq === this.navigationId) this.fail(e);
+    } finally {
+      if (seq === this.navigationId) this.restoring = false;
+    }
+  }
+
   async ngOnInit() {
     try {
       this.pulse = await api<number>('pulse');
       this.catalog = await api<Catalog>('catalog');
       const last = this.catalog.repos.find((r) => r.id === localStorage.getItem('graph.repo'));
-      if (last) this.space = last.workspace;
-      await this.chooseRepo(last || this.repos[0]);
+      if (location.hash) await this.restoreView();
+      else {
+        if (last) this.space = last.workspace;
+        await this.chooseRepo(last || this.repos[0]);
+      }
     } catch (e) {
       this.fail(e);
     }
     this.timer = window.setInterval(() => this.sync(), 400);
   }
   ngOnDestroy() {
+    this.restoring = true;
+    this.navigation.cancel();
     window.clearInterval(this.timer);
   }
   async sync() {
-    if (!this.repo || !this.s || this.busy || this.dialogs || document.hidden || this.checking) return;
+    if (
+      this.restoring ||
+      !this.repo ||
+      !this.s ||
+      this.busy ||
+      this.dialogs ||
+      document.hidden ||
+      this.checking
+    )
+      return;
     this.checking = true;
     const ticket = this.ticket;
     try {
@@ -275,7 +526,7 @@ export class App {
     this.space = id;
     await this.chooseRepo(this.repos[0]);
   }
-  async chooseRepo(r?: Repo) {
+  async chooseRepo(r?: Repo, version = 'local') {
     ++this.ticket;
     this.busy = false;
     this.pendingRefresh = false;
@@ -291,12 +542,14 @@ export class App {
     this.entries = false;
     this.openController = '';
     this.activeEndpoint = '';
-    this.rev = 'local';
+    this.rev = version;
     this.against = '';
     this.mode = 'calls';
     this.page = 'map';
     this.search = '';
     this.selection = undefined;
+    this.wide = false;
+    this.showOld = false;
     this.focus = undefined;
     this.expanded.clear();
     this.dialog('');
@@ -335,12 +588,15 @@ export class App {
   async load(quiet = false) {
     if (!this.repo) return;
     const ticket = ++this.ticket;
+    const saved = quiet && this.page === 'map' ? this.view() : undefined;
+    const sequence = this.navigationId;
     this.busy = true;
     this.error = '';
     try {
       const s = await api<Snapshot>(this.repo.id + '/view?rev=' + q(this.rev));
       if (ticket !== this.ticket) return;
       this.pendingRefresh = false;
+      for (const r of s.revisions) if (r.kind === 'branch') r.value = 'b:' + r.label;
       this.s = s;
       this.testLimit = 100;
       this.changeLimit = 100;
@@ -356,6 +612,7 @@ export class App {
         if (!this.children.has(key)) this.children.set(key, []);
         this.children.get(key)!.push(n);
       }
+      this.roles = classify(s.nodes, s.links);
       this.indexEndpoints(s);
       this.focus = this.nodes.get(this.focus?.id || '') || this.bestFocus();
       if (this.focus) this.reveal(this.focus);
@@ -379,6 +636,14 @@ export class App {
     } finally {
       if (ticket === this.ticket) this.busy = false;
     }
+    if (
+      saved &&
+      sequence === this.navigationId &&
+      ticket === this.ticket &&
+      !this.error &&
+      this.page === 'map'
+    )
+      await this.applyView(saved, true);
   }
   indexEndpoints(s: Snapshot) {
     const index = indexEntryPoints(s.nodes, s.links);
@@ -450,11 +715,10 @@ export class App {
   populate() {
     const term = this.search.trim().toLowerCase();
     if (term) {
-      this.tree = [];
-      for (const v of this.nodes.values()) {
-        if (this.match(v, term)) this.tree.push({ v, depth: 0 });
-        if (this.tree.length === 150) break;
-      }
+      this.tree = searchResults(this.nodes.values(), this.roles, (v) => this.match(v, term)).map((v) => ({
+        v,
+        depth: 0,
+      }));
       return;
     }
     const list: Item[] = [];
@@ -523,7 +787,7 @@ export class App {
       mode === 'dependencies'
         ? this.s?.nodes.find((n) => n.kind === 'project')
         : mode === 'lineage' || mode === 'flow' || mode === 'business'
-          ? this.focus?.kind === 'method'
+          ? this.focus?.kind === 'method' || this.focus?.kind === 'test'
             ? this.focus
             : this.bestFocus() || this.focus
           : mode === 'calls'
@@ -565,7 +829,8 @@ export class App {
     this.wide = false;
     if (v.kind === 'test') this.showTests = true;
     this.mode =
-      (this.mode === 'lineage' || this.mode === 'flow' || this.mode === 'business') && v.kind === 'method'
+      (this.mode === 'lineage' || this.mode === 'flow' || this.mode === 'business') &&
+      (v.kind === 'method' || v.kind === 'test')
         ? this.mode
         : ['method', 'test'].includes(v.kind)
           ? 'calls'
@@ -620,6 +885,7 @@ export class App {
       neighbors.get(key)!.lines.push(e.line);
     }
     this.guards = [];
+    this.guardList = false;
     this.guardQuery = '';
     if (v.kind === 'method' && this.repo) {
       api<Guard[]>(this.repo.id + '/guards?snapshot=' + q(version.id) + '&id=' + q(v.id))
@@ -678,10 +944,12 @@ export class App {
   }
   async source(v: Vertex, version = this.selectionVersion || this.s, target = v.line) {
     if (!this.repo || !version) return;
+    const ticket = ++this.sourceTicket;
     try {
       const result = await api<{ text: string }>(
         this.repo.id + '/source?snapshot=' + version.id + '&id=' + q(v.id),
       );
+      if (ticket !== this.sourceTicket) return;
       this.code = { v, version, lines: result.text.split(/\r?\n/), target };
       this.dialog('code');
       setTimeout(() => document.getElementById('line-' + target)?.scrollIntoView({ block: 'center' }));

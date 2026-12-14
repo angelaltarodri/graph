@@ -1,4 +1,10 @@
-<section #scroll class="scroll" (keydown.escape)="picker = false" aria-label="Database lineage">
+<section
+  #scroll
+  (scroll)="scrollTop = scroll.scrollTop"
+  class="scroll"
+  (keydown.escape)="picker = false"
+  aria-label="Database lineage"
+>
   @if (busy) {
     <div class="empty"><lucide-icon name="refresh-cw" class="spin" />Loading database lineage…</div>
   } @else if (error) {

@@ -39,6 +39,12 @@ Graph.Api wires the modules together. [OpenRepository](../server/Graph.Api/Featu
 5. A snapshot stores source text and graph data together in a compressed SQLite record. The UI receives graph metadata first and requests source by repository, snapshot and node ID. Notes are keyed by repository and node ID. A stored source hash signals possible annotation drift. A changed identity can leave the old note attached only to historical nodes.
 6. The client projects a bounded neighborhood, with the full set of recorded connections in details. Comparisons use stable IDs, text hashes, paths and sorted outgoing relationship targets. Structure edges are derived from node parents.
 
+## View links
+
+[View links](../client/src/features/navigation/view-link.ts) use a URL fragment with a page, mode, workspace, repository, revision and an allowlist of view fields. A working directory uses `local`, a branch uses `b:` and its local name, a commit uses its object ID and a saved snapshot uses `s:` and its ID. Branch selection resolves through the repository's enumerated local branches. Pinned comparisons resolve both snapshot IDs in the same catalog.
+
+The client resolves compact symbol keys against the requested version and refuses ambiguous keys. Flow step IDs are local to a projection. A signature derived from the owning methods guards against a changed body. Relocated or changed source selections require a new line selection. Camera, search and step changes replace the current history entry. Navigation between major views creates an entry. Restore waits for the snapshot, diagram data and layout before positioning the viewport. The fragment only describes a view. User-entered searches and filters are visible in browser history.
+
 ## Control flow
 
 `GET /api/{repo}/control-flow?snapshot={id}&id={node}` uses the saved declaration and its source hash. The C# reader constructs a statement-level graph on demand from Roslyn syntax. It walks each block backwards using its normal successor, passing the appropriate break and continue targets into loops and switches. It supports if/else, statement switches, foreach, for, while, do, local assignments, returns, explicit throws and selected expression bodies. It keeps compound expressions together. Explicit lock bodies retain their local sequence. It does not model synchronisation or exception unwinding. The result is a source-level projection with explicit unresolved boundaries.
@@ -48,6 +54,8 @@ The reader rechecks the bodies of eligible throwing helpers in the same snapshot
 ## Business flow
 
 The same control-flow request returns optional syntax-derived captions and source spans. Business flow requests lineage in parallel and reuses it within the current snapshot. The [projection](../client/src/features/business-flow/business-model.ts) follows successors, grouping short sequences of preparations and guards. It retains every source step and stops at shared targets and dispatch boundaries. A recognized object creation following guards can share their card with its access evidence. The [model](architecture/graph-model.md#business-flow) describes old snapshots and ambiguity.
+
+[Operation composition](../client/src/features/business-flow/operation.ts) loads at most six primary delegations one level deep and reuses repeated targets per projection. Candidates include a direct source call in an API entry point, a single inferred handler or a service mapped by a supported generic `AddScoped`, `AddTransient` or `AddSingleton` registration. Competing mappings stay separate. The [framework reader](../server/Graph.Core/Analysis/AspNetCore/FrameworkCalls.cs) also recognizes selected Identity, test assertion and HTTP result calls. Overview and Detailed expose one directly supplied block lambda at a time. See [EXP-008](experiments/EXP-008.md).
 
 Both flow views align parallel branches by parent, reserve distinct ports and horizontal intervals and route long paths outside the rows they span. Hover or focus highlights individual alternatives. See [EXP-007](experiments/EXP-007.md) for checks and limits.
 
@@ -85,7 +93,7 @@ node client/tests/browser.mjs
 node client/tests/workflow.mjs
 ```
 
-The first script expects the self-analysis and passing Graph reports. It verifies wheel gestures, source navigation and layout modes, then captures screenshots in the system temporary directory. The second creates a temporary Git fixture with two branches, starts another API on port 5197 with an isolated catalog, and checks endpoint navigation, handler inference, guard evidence, database lineage, comparison, source navigation, TRX import, change detection, notes, profile persistence and exclusions. It removes its own temporary fixture on exit. See the [experiment protocol](experiments/README.md) for timings, sampling limits and the distinction between server and browser measurements.
+The first script expects the self-analysis and passing Graph reports. It verifies wheel gestures, source navigation and layout modes, then captures screenshots in the system temporary directory. The second creates a temporary Git fixture with two branches, starts another API on port 5197 with an isolated catalog, and checks endpoint navigation, handler inference, guard evidence, database lineage, comparison, source navigation, TRX import, change detection, notes, profile persistence and exclusions. It also checks live and snapshot links, opening a second tab, restoring a prior source line, switching levels and keeping the selected step after an unrelated edit. It removes its own temporary fixture on exit. See the [experiment protocol](experiments/README.md) for timings, sampling limits and the distinction between server and browser measurements.
 
 ## Extending the MVP
 

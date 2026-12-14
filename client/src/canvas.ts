@@ -11,6 +11,7 @@ import {
 import { LucideAngularModule } from 'lucide-angular';
 import { Layout, Vertex, icons, Note, Wire, context, label, inferred } from './model';
 
+import type { Camera } from './features/navigation/view-link';
 import { GraphGestures } from './features/viewport/gestures';
 import { ZoomControls } from './features/viewport/zoom-controls';
 
@@ -113,6 +114,19 @@ export class Canvas {
     this.dx = x - ((x - this.dx) * z) / this.zoom;
     this.dy = y - ((y - this.dy) * z) / this.zoom;
     this.zoom = z;
+  }
+  position(): Camera {
+    return { width: this.width, zoom: this.zoom, x: this.dx, y: this.dy };
+  }
+  restore(state: Partial<Camera>) {
+    this.center();
+    if (state.zoom && state.x != null && state.y != null) {
+      this.moved = true;
+      this.zoom = state.zoom;
+      this.dx = state.x + (this.width - (state.width || this.width)) / 2;
+      this.dy = state.y;
+    }
+    this.cd.markForCheck();
   }
   pan(x: number, y: number) {
     this.moved = true;

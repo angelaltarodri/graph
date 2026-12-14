@@ -21,12 +21,13 @@ function effectsByStep(flow: Flow, lineage?: Lineage) {
   const result = new Map<number, Effect[]>();
   if (!lineage) return result;
   const names = new Map(lineage.tables.map((t) => [t.id, t.name]));
-  const sites: (Access | Save)[] = [...lineage.accesses, ...lineage.saves].filter(
-    (x) => x.owner === flow.owner,
-  );
+  const owners = new Set(flow.steps.map((s) => s.owner ?? flow.owner));
+  const sites: (Access | Save)[] = [...lineage.accesses, ...lineage.saves].filter((x) => owners.has(x.owner));
   for (const site of sites) {
     const matches = flow.steps.filter(
       (s) =>
+        (s.owner ?? flow.owner) === site.owner &&
+        s.kind !== 'callback' &&
         s.kind !== 'exit' &&
         s.kind !== 'unknown' &&
         (site.site != null
@@ -48,12 +49,24 @@ function effectsByStep(flow: Flow, lineage?: Lineage) {
   return result;
 }
 
-const failed = (s: Step) => s.kind === 'throw' || s.kind === 'exceptionCall';
-const dispatch = (s: Step) => s.calls.some((c) => c.kind === 'dispatch' || c.kind === 'candidate');
+const failed = (s: Step) =>
+  s.kind === 'throw' ||
+  s.kind === 'exceptionCall' ||
+  (s.kind === 'return' && s.hint?.role === 'http' && /^Return HTTP [45]/.test(s.hint.title));
+const dispatch = (s: Step) =>
+  s.calls.some((c) => ['dispatch', 'candidate', 'implementation', 'possibleImplementation'].includes(c.kind));
 const save = (sites: Effect[]) => sites.some((x) => x.kind === 'save');
 const writes = (sites: Effect[]) => sites.some((x) => x.kind !== 'read');
 
 function describe(step: Step, sites: Effect[]) {
+  if (
+    step.hint?.role === 'http' ||
+    step.hint?.role === 'return' ||
+    step.hint?.role === 'identity' ||
+    step.hint?.role === 'assertion'
+  )
+    return step.hint.title;
+  if (step.kind === 'callback') return step.hint?.title || 'Pass callback';
   if (step.kind === 'action' && save(sites)) return 'Save changes';
   if (step.kind === 'return') return step.label === 'Return' ? 'Return' : 'Return result';
   if (step.kind === 'exceptionCall') return 'Exit through throwing helper';
@@ -75,6 +88,8 @@ function summarize(members: Step[], failures: Step[], effects: Effect[]) {
     ),
   ];
   if (failures.length) {
+    if (failures.every((f) => f.hint?.role === 'http'))
+      return 'Validate request · ' + failures.length + ' rejection' + (failures.length === 1 ? '' : 's');
     if (last.hint?.role === 'create') return 'Validate and ' + last.hint.title.toLowerCase();
     if (subjects.length)
       return (
@@ -99,7 +114,12 @@ function summarize(members: Step[], failures: Step[], effects: Effect[]) {
 
 // Fold single-entry sequences in successor order. A guard may absorb only a
 // private terminal error. Every other alternative and join remains navigable.
-export function businessFlow(source: Flow, lineage?: Lineage, expanded = new Set<number>()): Story {
+export function businessFlow(
+  source: Flow,
+  lineage?: Lineage,
+  expanded = new Set<number>(),
+  detailed = false,
+): Story {
   const effects = effectsByStep(source, lineage);
   const sites = (s: Step) => effects.get(s.id) ?? [];
   const byId = new Map(source.steps.map((s) => [s.id, s]));
@@ -107,7 +127,7 @@ export function businessFlow(source: Flow, lineage?: Lineage, expanded = new Set
   for (const s of source.steps) for (const b of s.branches) incoming.set(b.to, (incoming.get(b.to) || 0) + 1);
   const privateStep = (s: Step) => s.id !== source.first && incoming.get(s.id) === 1;
   const guard = (s: Step) => {
-    if (s.kind !== 'decision' || s.branches.length !== 2 || dispatch(s) || writes(sites(s))) return;
+    if (s.kind !== 'decision' || s.branches.length !== 2 || writes(sites(s))) return;
     const errors = s.branches.map((e) => byId.get(e.to)!).filter(failed);
     if (errors.length === 1 && privateStep(errors[0]) && !writes(sites(errors[0]))) return errors[0];
     return;
@@ -139,7 +159,14 @@ export function businessFlow(source: Flow, lineage?: Lineage, expanded = new Set
       }
       if ((!failure && !simple(current)) || next.length !== 1) break;
       const dest = byId.get(next[0].to)!;
-      if (!privateStep(dest) || dispatch(dest) || members.length >= 14) break;
+      if (
+        dest.owner !== current.owner ||
+        dest.context !== current.context ||
+        !privateStep(dest) ||
+        (dispatch(dest) && !guard(dest)) ||
+        members.length >= 14
+      )
+        break;
       const prepare = simple(dest) && (!failures.length || !!guard(byId.get(dest.branches[0].to)!));
       const assign = failure && dest.kind === 'action' && dest.hint?.role === 'create' && !save(sites(dest));
       const predicate =
@@ -155,22 +182,25 @@ export function businessFlow(source: Flow, lineage?: Lineage, expanded = new Set
     const title = summarize(members, failures, observations);
     const block = { id, members, failures, effects: observations, title };
     for (const s of members) {
-      visible.set(s.id, expanded.has(id) ? s.id : id);
+      visible.set(s.id, detailed || expanded.has(id) ? s.id : id);
       blocks.set(s.id, block);
     }
-    if (expanded.has(id)) cards.push(...members.map((m) => ({ ...m, label: describe(m, sites(m)) })));
+    if (expanded.has(id) || detailed)
+      cards.push(...members.map((m) => ({ ...m, label: describe(m, sites(m)) })));
     else {
       const kind = failures.length
         ? 'validation'
-        : current.kind === 'action' && save(observations)
-          ? 'save'
-          : current.kind !== 'action'
-            ? current.kind
-            : observations.length
-              ? 'effect'
-              : members.length > 1
-                ? 'group'
-                : current.kind;
+        : current.hint?.role === 'assertion'
+          ? 'assertion'
+          : current.kind === 'action' && save(observations)
+            ? 'save'
+            : current.kind !== 'action'
+              ? current.kind
+              : observations.length
+                ? 'effect'
+                : members.length > 1
+                  ? 'group'
+                  : current.kind;
       cards.push({
         ...members[0],
         kind,

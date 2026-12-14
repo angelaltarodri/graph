@@ -41,6 +41,8 @@ public sealed class GraphAnalyzer
         public HashSet<SyntaxNode> Handlers { get; } = [];
         public List<Link> Links { get; } = [];
         public List<DispatchSite> Sites { get; } = [];
+        public List<ServiceBinding> Bindings { get; } = [];
+        public List<CallHint> Hints { get; } = [];
         public List<StoreFact> Store { get; } = [];
     }
 
@@ -90,6 +92,8 @@ public sealed class GraphAnalyzer
                             index.Methods.Add(node.Id[(project.Id.Length + 1)..], node.Id);
                         calls.Links.AddRange(plan.Links[node.Id]);
                         calls.Sites.AddRange(plan.Sites[node.Id]);
+                        calls.Bindings.AddRange(plan.Bindings[node.Id]);
+                        calls.Hints.AddRange(plan.Hints[node.Id]);
                         calls.Store.AddRange(plan.Store[node.Id]);
                     }
                     if (plan.Unresolved.TryGetValue(path, out var lines)) graph.Unresolved[path] = lines;
@@ -204,6 +208,8 @@ public sealed class GraphAnalyzer
         {
             graph.Links.AddRange(file.Links);
             graph.Dispatches.AddRange(file.Sites);
+            graph.Bindings.AddRange(file.Bindings);
+            graph.Hints.AddRange(file.Hints);
             graph.Store.AddRange(file.Store);
             ResolveFile(index, graph, file);
         }
@@ -235,6 +241,12 @@ public sealed class GraphAnalyzer
                     lines.Add(call.GetLocation().GetLineSpan().StartLinePosition.Line + 1);
                     continue;
                 }
+                if (call is InvocationExpressionSyntax invocation)
+                {
+                    if (FrameworkCalls.Caption(target, invocation) is { } caption)
+                        graph.Hints.Add(new(node.Id, call.SpanStart, caption));
+                    FrameworkCalls.Register(target, invocation, node, index.Methods, graph.Bindings);
+                }
                 MediatorDispatch.ObserveSend(model, call, target, node, graph);
                 if (!index.Methods.TryGetValue(SymbolKey(target), out var to))
                 {
@@ -249,7 +261,7 @@ public sealed class GraphAnalyzer
         }
     }
 
-    private static string SymbolKey(IMethodSymbol symbol)
+    internal static string SymbolKey(IMethodSymbol symbol)
     {
         var original = (symbol.ReducedFrom ?? symbol).OriginalDefinition;
         return original.ContainingAssembly.Name + ":" + original.GetDocumentationCommentId();

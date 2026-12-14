@@ -1,6 +1,9 @@
 import { Component, ElementRef, EventEmitter, Input, Output, SimpleChanges, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideAngularModule } from 'lucide-angular';
+import { key, ViewState } from '../navigation/view-link';
+import { operation, callKinds } from '../business-flow/operation';
+import { classify, labels, testing, Purpose } from '../navigation/purpose';
 import { api } from '../../api';
 import { Snapshot, Vertex, label, statuses } from '../../model';
 import { businessFlow, relatedTests, Story, Block } from '../business-flow/business-model';
@@ -10,12 +13,14 @@ import { Flow, Step, Wire, kinds, layoutFlow, matches, typeOf } from './flow-mod
 
 interface ReturnPoint {
   owner: string;
+  anchor?: Step;
   step: number;
   query: string;
   index: number;
   history: number[];
   expanded: Set<number>;
   zoom: number;
+  detailed: boolean;
 }
 
 @Component({
@@ -32,7 +37,7 @@ export class ControlFlowView {
   @Input() previous?: Vertex;
   @Input() business = false;
   @Input() testStatus = new Map<string, string>();
-  @Output() switchFlow = new EventEmitter<boolean>();
+  @Output() switchFlow = new EventEmitter<Vertex>();
   @Output() openSource = new EventEmitter<{ node: Vertex; line: number }>();
   @Output() openMethod = new EventEmitter<Vertex>();
   @Output() callGraph = new EventEmitter<Vertex>();
@@ -41,6 +46,26 @@ export class ControlFlowView {
   @ViewChild('inspector') inspector?: ElementRef<HTMLElement>;
   @ViewChild('testList') testList?: ElementRef<HTMLDetailsElement>;
   raw?: Flow;
+  overview?: Flow;
+  detail?: Flow;
+  detailed = false;
+  testsVisible = false;
+  callKinds = callKinds;
+  roles = new Map<string, Purpose>();
+  get purpose() {
+    return labels[this.roles.get(this.focus.id) ?? 'unknown'];
+  }
+  get testContext() {
+    return testing(this.roles.get(this.focus.id));
+  }
+  get selectedOwner() {
+    return this.nodes.get(this.selected?.owner ?? '') ?? this.focus;
+  }
+  get stepOwner() {
+    const v = this.selectedOwner;
+    return v.detail + '.' + v.name;
+  }
+  private testIndex = new Map<string, Vertex[]>();
   story?: Story;
   tests: Vertex[] = [];
   statuses = statuses;
@@ -77,7 +102,7 @@ export class ControlFlowView {
   }
   collapsed(step: Step) {
     const b = this.story?.blocks.get(step.id);
-    return b && !this.expanded.has(b.id) && b.members.length > 1 ? b : undefined;
+    return !this.detailed && b && !this.expanded.has(b.id) && b.members.length > 1 ? b : undefined;
   }
   active(w: Wire) {
     if (this.hover) return this.hover === w;
@@ -94,22 +119,78 @@ export class ControlFlowView {
       el.scrollIntoView({ block: 'nearest' });
     }
   }
+  ready: Promise<void> = Promise.resolve();
+  private signature = '';
+  private revision() {
+    const ids = new Set(this.raw?.steps.map((s) => s.owner ?? this.focus.id));
+    this.signature = key([...ids].map((id) => id + this.nodes.get(id)?.hash).join('|'));
+  }
+  capture(): Partial<ViewState> {
+    return {
+      ...this.viewport?.position(),
+      level: this.business ? (this.detailed ? 'detailed' : 'overview') : undefined,
+      step: this.selected?.id,
+      signature: this.signature,
+      find: this.query,
+      match: this.query ? this.index : undefined,
+      groups: [...this.expanded].join(','),
+      related: this.testList?.nativeElement.open,
+    };
+  }
+  restoreLink(v: ViewState) {
+    if (!this.raw) return false;
+    if (this.business) {
+      this.detailed = v.level === 'detailed';
+      this.raw = this.detailed ? this.detail : this.overview;
+    }
+    this.revision();
+    const same = !v.signature || v.signature === this.signature;
+    this.expanded = new Set(
+      same && v.groups ? v.groups.split(',').map(Number).filter(Number.isSafeInteger) : [],
+    );
+    this.history = [];
+    this.hover = undefined;
+    this.hovered = undefined;
+    this.project();
+    this.query = v.find ?? '';
+    this.index = Math.max(0, Math.floor(v.match ?? 0));
+    this.updateMatches();
+    const valid = same && (v.step == null || this.diagram?.nodes.has(v.step));
+    const id = valid && v.step != null ? v.step : this.raw?.first;
+    if (id != null) this.select(id, false, false);
+    return !!valid;
+  }
+  restorePosition(v: ViewState) {
+    if (this.testList) this.testList.nativeElement.open = !!v.related;
+    this.viewport?.restore(v);
+    if (v.x == null && this.selected) this.viewport?.reveal(this.selected.id);
+  }
   ngOnChanges(changes: SimpleChanges) {
     if (changes.snapshot || changes.repo) {
       this.lineage = undefined;
       this.nodes = new Map(this.snapshot.nodes.map((n) => [n.id, n]));
+      this.roles = classify(this.snapshot.nodes, this.snapshot.links);
+      this.testIndex.clear();
       this.trail = [];
       this.restore = undefined;
     }
-    if (changes.business && !changes.focus && !changes.snapshot && !changes.repo && this.selected)
+    if (
+      !this.restore &&
+      changes.business &&
+      !changes.focus &&
+      !changes.snapshot &&
+      !changes.repo &&
+      this.selected
+    )
       this.restore = this.location(this.selected.id);
-    if (changes.snapshot || changes.focus || changes.repo || changes.business) this.load();
+    if (changes.snapshot || changes.focus || changes.repo || changes.business) this.ready = this.load();
   }
   async load() {
     const ticket = ++this.ticket;
     const restore = this.restore?.owner === this.focus.id ? this.restore : undefined;
     this.restore = undefined;
-    this.raw = undefined;
+    this.raw = this.overview = this.detail = undefined;
+    this.detailed = restore?.detailed ?? false;
     this.data = undefined;
     this.story = undefined;
     this.expanded = restore?.expanded ?? new Set();
@@ -132,21 +213,35 @@ export class ControlFlowView {
         this.lineage = api<Lineage>(this.repo + '/lineage' + version).catch(() => undefined);
       const [response, lineage] = await Promise.all([request, this.business ? this.lineage : undefined]);
       if (ticket !== this.ticket) return;
-      this.raw = response;
+      if (this.business) {
+        const open = (id: string) =>
+          api<Flow>(this.repo + '/control-flow' + version + '&id=' + encodeURIComponent(id));
+        const [overview, detail] = await Promise.all([
+          operation(response, !!this.focus.endpoint, open, this.nodes, label),
+          operation(response, false, open, this.nodes, label, true),
+        ]);
+        if (ticket !== this.ticket) return;
+        this.overview = overview;
+        this.detail = detail;
+        this.raw = this.detailed ? detail : overview;
+      } else this.raw = response;
       if (this.business && !lineage) {
         this.lineage = undefined;
-        response.warnings.push('Database evidence unavailable.');
+        this.raw.warnings.push('Database evidence unavailable.');
       }
-      this.tests = this.business ? relatedTests(this.focus.id, this.snapshot.links, this.nodes) : [];
+      this.tests = [];
       this.observations = lineage;
+      this.revision();
       this.project();
       if (restore) {
         this.history = restore.history;
         this.query = restore.query;
         this.index = restore.index;
         this.updateMatches();
+        if (restore.anchor) restore.step = this.findAnchor(restore.anchor)?.id ?? this.raw.first ?? -1;
+        else if (!this.raw.steps.some((s) => s.id === restore.step)) restore.step = this.raw.first ?? -1;
         this.select(restore.step, false, false);
-      } else if (response.first != null) this.select(response.first, false, false);
+      } else if (this.raw.first != null) this.select(this.raw.first, false, false);
       requestAnimationFrame(() => {
         if (ticket !== this.ticket) return;
         if (restore) {
@@ -158,8 +253,52 @@ export class ControlFlowView {
       if (ticket === this.ticket) this.error = e instanceof Error ? e.message : 'Could not read this flow.';
     }
   }
+  private findAnchor(anchor: Step) {
+    const same = (s: Step) =>
+      (s.owner ?? this.focus.id) === anchor.owner &&
+      (s.localId ?? s.id) === anchor.localId &&
+      s.line === anchor.line &&
+      s.startOffset === anchor.startOffset;
+    // Control flow represents a supplied lambda at the enclosing call site.
+    return this.raw?.steps.find(same) ?? this.raw?.steps.find((s) => s.callback?.steps.some(same));
+  }
+  switchDiagram() {
+    const owner = this.selectedOwner;
+    if (this.business && this.selected && this.selected.id < 0) {
+      this.restore = {
+        ...this.location(-1),
+        anchor: this.selected,
+        owner: owner.id,
+        history: [],
+        expanded: new Set(),
+      };
+    }
+    this.switchFlow.emit(owner);
+  }
+  changeLevel(detailed: boolean) {
+    if (this.detailed === detailed || !this.selected) return;
+    if (detailed && this.selectedOwner !== this.focus) {
+      this.follow(this.selectedOwner, true, this.selected);
+      return;
+    }
+    const anchor = this.selected;
+    this.detailed = detailed;
+    this.raw = detailed ? this.detail : this.overview;
+    this.revision();
+    const step = this.findAnchor(anchor);
+    this.history = [];
+    this.hover = undefined;
+    this.project();
+    this.updateMatches();
+    this.select(step?.id ?? this.raw!.first!, false, false);
+    requestAnimationFrame(() => {
+      if (this.selected) this.viewport?.reveal(this.selected.id);
+    });
+  }
   private project() {
-    this.story = this.business ? businessFlow(this.raw!, this.observations, this.expanded) : undefined;
+    this.story = this.business
+      ? businessFlow(this.raw!, this.observations, this.expanded, this.detailed)
+      : undefined;
     this.data = this.story?.flow ?? this.raw!;
     for (const step of this.story?.flow.steps ?? []) {
       const targets = step.calls.filter((c) => c.kind === 'dispatch' || c.kind === 'candidate');
@@ -208,11 +347,23 @@ export class ControlFlowView {
       history: this.history,
       expanded: this.expanded,
       zoom: this.viewport?.zoom ?? 1,
+      detailed: this.detailed,
     };
   }
-  follow(dest: Vertex) {
+  follow(dest: Vertex, detailed = this.detailed, anchor?: Step) {
     if (dest.id === this.focus.id || !this.selected) return;
     this.trail.push(this.location(this.selected.id));
+    if (detailed)
+      this.restore = {
+        ...this.location(-1),
+        anchor,
+        owner: dest.id,
+        history: [],
+        query: '',
+        index: 0,
+        expanded: new Set(),
+        detailed: true,
+      };
     this.openMethod.emit(dest);
   }
   returnToCaller() {
@@ -225,6 +376,11 @@ export class ControlFlowView {
     if (!card) return;
     if (remember && this.selected && this.selected.id !== id) this.history.push(this.selected.id);
     this.selected = card.step;
+    if (this.business) {
+      const id = this.selectedOwner.id;
+      if (!this.testIndex.has(id)) this.testIndex.set(id, relatedTests(id, this.snapshot.links, this.nodes));
+      this.tests = this.testIndex.get(id)!;
+    }
     this.inspector?.nativeElement.scrollTo(0, 0);
     if (scroll) this.viewport?.reveal(id);
   }
@@ -246,6 +402,6 @@ export class ControlFlowView {
     return this.diagram!.nodes.get(id)!.step;
   }
   source(line: number) {
-    this.openSource.emit({ node: this.focus, line });
+    this.openSource.emit({ node: this.selectedOwner, line });
   }
 }

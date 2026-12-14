@@ -18,6 +18,8 @@ public sealed class AnalysisSession
         public ILookup<string, Link> Links { get; } = previous.Links
             .Where(l => l.Kind is "calls" or "uses" or "tests").ToLookup(l => l.From);
         public ILookup<string, DispatchSite> Sites { get; } = previous.Dispatches.ToLookup(d => d.From);
+        public ILookup<string, ServiceBinding> Bindings { get; } = previous.Bindings.ToLookup(d => d.Owner);
+        public ILookup<string, CallHint> Hints { get; } = previous.Hints.ToLookup(d => d.Owner);
         public ILookup<string, StoreFact> Store { get; } = previous.Store.ToLookup(d => d.Owner);
         public Dictionary<string, List<int>> Unresolved { get; } = previous.Unresolved;
     }

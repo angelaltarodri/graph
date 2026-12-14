@@ -1429,3 +1429,46 @@ kbd {
     display: none;
   }
 }
+.purpose,
+.match .tree-label .purpose {
+  display: inline-flex;
+  align-items: center;
+  color: #096952;
+  background: #e5f6ef;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 3px 6px;
+  line-height: 1.2;
+  letter-spacing: 0;
+}
+.purpose.testing,
+.match .tree-label .purpose.testing {
+  color: #69469f;
+  background: #f1ecfc;
+}
+.test-section {
+  margin: 16px 8px 6px;
+  color: #78549e;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  font-weight: 700;
+}
+.link-option {
+  padding: 18px 0 2px;
+  border-top: 1px solid var(--border);
+  margin-top: 18px;
+}
+.link-option p {
+  margin: 4px 0 12px;
+}
+.link-option input {
+  font-size: 12px;
+  background: #f7f9fc;
+}
+@media (max-width: 450px) {
+  .actions button[title='Refresh analysis'] {
+    display: none;
+  }
+}

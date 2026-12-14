@@ -1,4 +1,5 @@
 import { Component, ViewChild, ElementRef, Input, ChangeDetectorRef } from '@angular/core';
+import type { Camera } from '../navigation/view-link';
 import { GraphGestures, Zoom } from './gestures';
 import { ZoomControls } from './zoom-controls';
 
@@ -11,6 +12,7 @@ import { ZoomControls } from './zoom-controls';
   host: { '[class.embedded]': 'embedded' },
   template: ` <div
       class="viewport"
+      (scroll)="onScroll()"
       #frame
       graphGestures
       [nativeScroll]="true"
@@ -94,6 +96,24 @@ export class ScrollViewport {
   @ViewChild('paper') paper!: ElementRef<HTMLElement>;
   @ViewChild('bounds') bounds!: ElementRef<HTMLElement>;
   zoom = 1;
+  onScroll() {
+    this.cd.markForCheck();
+  }
+  position(): Camera {
+    const el = this.frame.nativeElement;
+    return { width: el.clientWidth, zoom: this.zoom, x: el.scrollLeft, y: el.scrollTop };
+  }
+  restore(state: Partial<Camera>) {
+    if (state.zoom) this.scale({ amount: state.zoom / this.zoom });
+    this.size();
+    if (state.x != null && state.y != null) this.frame.nativeElement.scrollTo(state.x, state.y);
+    if (state.width && this.frame.nativeElement.clientWidth !== state.width) this.revealSelection();
+  }
+  private revealSelection() {
+    if (this.embedded) return;
+    const el = this.frame.nativeElement.querySelector<HTMLElement>('[data-step][aria-pressed="true"]');
+    if (el) this.reveal(Number(el.dataset['step']));
+  }
   private observer?: ResizeObserver;
   constructor(private cd: ChangeDetectorRef) {}
   get percent() {
@@ -101,7 +121,12 @@ export class ScrollViewport {
   }
   ngAfterViewInit() {
     const frame = this.frame.nativeElement;
-    this.observer = new ResizeObserver(() => this.size());
+    let width = frame.clientWidth;
+    this.observer = new ResizeObserver(() => {
+      this.size();
+      if (width && width !== frame.clientWidth) this.revealSelection();
+      width = frame.clientWidth;
+    });
     this.observer.observe(frame);
     this.observer.observe(this.paper.nativeElement);
     this.size();

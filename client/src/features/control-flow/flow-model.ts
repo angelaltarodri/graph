@@ -1,5 +1,12 @@
 export type Branch = { label: string; to: number };
-export type Call = { target: string; kind: string; line: number };
+export type Call = {
+  target: string;
+  kind: string;
+  line: number;
+  primary?: boolean;
+  registration?: string;
+  registrationLine?: number;
+};
 export type Step = {
   id: number;
   kind: string;
@@ -8,6 +15,10 @@ export type Step = {
   end: number;
   source: string;
   branches: Branch[];
+  owner?: string;
+  localId?: number;
+  callback?: Flow;
+  context?: string;
   calls: Call[];
   startOffset?: number;
   endOffset?: number;
@@ -16,6 +27,11 @@ export type Step = {
 export type Flow = { owner: string; first: number | null; steps: Step[]; warnings: string[] };
 export const kinds: Record<string, string> = {
   action: 'Action',
+  implementation: 'Inferred service',
+  delegated: 'Method call',
+  resume: 'Return',
+  callback: 'Callback supplied',
+  assertion: 'Assertion',
   validation: 'Validation',
   group: 'Preparation',
   save: 'Save call',

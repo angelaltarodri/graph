@@ -93,6 +93,8 @@ internal static class StepDescription
         if (kind == "loop" && syntax is ExpressionSyntax collection && syntax.Parent is CommonForEachStatementSyntax
             && Name(collection) is { Length: > 0 } items)
             return new("iterate", Words(items), "More items in " + Words(items) + "?");
+        if (kind == "return" && syntax is ReturnStatementSyntax { Expression: IdentifierNameSyntax result })
+            return new("return", Words(Name(result)), "Return " + Words(Name(result)));
         if (kind != "action") return null;
 
         var (target, value) = syntax switch
@@ -117,6 +119,14 @@ internal static class StepDescription
                 .Select(a => Words(Name(a.Left)) + " = " + (a.Right is LiteralExpressionSyntax ? a.Right.ToString() : Name(a.Right)))
                 .Take(1).FirstOrDefault();
             return new("create", entity, attributes == null ? title : title + " · " + attributes);
+        }
+        if (value is InvocationExpressionSyntax invocation && Name(invocation) is { Length: > 0 } operation &&
+            (operation.EndsWith("Async", StringComparison.Ordinal) || subject.Length == 0))
+        {
+            var action = Words(operation.EndsWith("Async", StringComparison.Ordinal) ? operation[..^5] : operation);
+            if (action.StartsWith("execute ") || action.StartsWith("register ") || action.StartsWith("queue "))
+                return new("invoke", subject, Capitalize(action));
+            if (subject.Length > 0) return new("invoke", subject, "Call " + action + " for " + subject);
         }
         if (subject.Length > 0)
             return new(syntax is VariableDeclaratorSyntax ? "prepare" : "assign", subject,

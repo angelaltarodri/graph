@@ -10,7 +10,7 @@
 
 ## Control flow
 
-The [flow model](../../server/Graph.Domain/ControlFlow.cs) is local to a selected method and snapshot. The first step and labeled successor IDs encode control flow. IDs are opaque and source line order can differ from traversal order. Several edges can share a target. Loops retain their return edges. Each step has a source range and may have calls to other graph nodes. The client navigates those calls separately to avoid assuming a runtime stack.
+The [flow model](../../server/Graph.Domain/ControlFlow.cs) is local to a selected method and snapshot. The first step and labeled successor IDs encode control flow. IDs are opaque and source line order can differ from traversal order. Several edges can share a target. Loops retain their return edges. Each step has a source range and may have calls to other graph nodes. Control flow navigates those calls separately. A supported callback has its own local step IDs and entry.
 
 Snapshot revision 15 records source offsets for calls and dispatch sites so distinct statements on the same line can link to their own targets. Legacy edges with no offsets remain available on the call graph. The flow reader warns instead of guessing when precise links are unavailable.
 
@@ -21,6 +21,10 @@ Snapshot revision 15 records source offsets for calls and dispatch sites so dist
 [Source captions](../../server/Graph.Core/Analysis/StepDescription.cs) use syntax and names from the selected snapshot. A caption is a reading aid. Its phrasing is independent of how calls, writes, saves and exceptions are resolved. Tests belong to the method they invoke. A group must not inherit an assertion or pass result from a method link.
 
 Snapshot revision 16 adds source offsets to EF Core sites. Match each access or save to a unique step of the same method using its half-open source span. For older snapshots, use the line only if it identifies one step. Ambiguous sites remain available in database lineage without a step attribution.
+
+Snapshot revision 17 records [framework hints and service bindings](../../server/Graph.Core/Analysis/AspNetCore/FrameworkCalls.cs). Hints are scoped by owner and call offset. A binding records the declaring registration, line, interface member and implementation member. The reader matches the bound overload and returns every observed candidate. It never chooses between multiple registrations. Missing binding evidence on older snapshots requires a new scan.
+
+The [operation view](../../client/src/features/business-flow/operation.ts) preserves root IDs and assigns separate display IDs to nested occurrences. A step retains its method, local ID, source offset and context. Only normal exits resume the caller. A supplied callback has its own terminal paths. Its execution and timing remain unknown. Evidence matching excludes the enclosing callback call from attribution of its body. Folding never crosses an ownership or callback boundary.
 
 ## Database evidence
 

@@ -25,6 +25,9 @@
     <button class="connection" (click)="dialog('info')" [class.offline]="state">
       <i></i>{{ busy ? 'Analyzing…' : state || 'Live' }}
     </button>
+    <button class="icon copy-view" title="Copy view link" [disabled]="busy || !s" (click)="dialog('share')">
+      <lucide-icon name="link-2" [size]="17" />
+    </button>
     <button class="icon" title="Refresh analysis" [disabled]="busy || !repo" (click)="reload()">
       <lucide-icon name="refresh-cw" [class.spin]="busy" />
     </button>
@@ -79,7 +82,7 @@
           <lucide-icon name="list-collapse" [size]="16" />
         </button>
       </div>
-      <div class="tree">
+      <div #treePanel class="tree" (scroll)="treeOffset = treePanel.scrollTop">
         @if (entries && !search) {
           @for (group of controllers; track group.id) {
             <button
@@ -113,8 +116,11 @@
             }
           }
         } @else {
-          @for (item of tree; track item.v.id) {
+          @for (item of tree; track item.v.id; let i = $index) {
             @let v = item.v;
+            @if (search && testing(roles.get(v.id)) && (i === 0 || !testing(roles.get(tree[i - 1].v.id)))) {
+              <div class="test-section">Tests &amp; helpers</div>
+            }
             <button
               class="tree-row"
               [class.match]="search"
@@ -147,6 +153,9 @@
                 }}{{ v.kind === 'method' && !v.endpoint && (!search || title(v) === v.name) ? '()' : '' }}
                 @if (search) {
                   <small>{{ v.kind === 'method' ? context(v) : v.path || v.detail }}</small>
+                  @if (v.kind === 'method' || v.kind === 'test') {
+                    <small class="purpose" [class.testing]="testing(roles.get(v.id))">{{ purpose(v) }}</small>
+                  }
                 }
               </span>
               @if (v.kind === 'test') {
@@ -239,7 +248,7 @@
           </select>
         </label>
         <div class="spacer"></div>
-        @if (mode === 'calls' && focus?.kind === 'method') {
+        @if (mode === 'calls' && (focus?.kind === 'method' || focus?.kind === 'test')) {
           <button
             class="lineage-shortcut business"
             title="Business flow"
@@ -305,7 +314,7 @@
               [business]="mode === 'business'"
               [testStatus]="showOld ? baseStatus : status"
               [previous]="priorFlow"
-              (switchFlow)="openFlow(focus!, showOld, $event)"
+              (switchFlow)="openFlow($event, showOld, mode !== 'business')"
               (openSource)="source($event.node, graphSource, $event.line)"
               (openMethod)="openFlow($event, showOld, mode === 'business')"
               (back)="back()"
@@ -356,7 +365,7 @@
             <div class="empty">No nodes in this version.</div>
           }
         } @else if (page === 'tests') {
-          <section class="list-view">
+          <section #listPanel class="list-view" (scroll)="listOffset = listPanel.scrollTop">
             <div class="headline">
               <div>
                 <h1>Tests</h1>
@@ -408,7 +417,7 @@
             }
           </section>
         } @else {
-          <section class="list-view">
+          <section #listPanel class="list-view" (scroll)="listOffset = listPanel.scrollTop">
             <div class="headline">
               <div>
                 <h1>Compare versions</h1>
@@ -486,6 +495,9 @@
             </button>
           </div>
           <h2>{{ title(v) }}</h2>
+          @if (v.kind === 'method' || v.kind === 'test') {
+            <span class="purpose" [class.testing]="testing(roles.get(v.id))">{{ purpose(v) }}</span>
+          }
           @if (v.kind === 'method') {
             <div class="symbol">{{ v.detail }}.{{ v.name }}()</div>
             @if (v.endpoint) {
@@ -511,7 +523,7 @@
               </button>
             }
           </div>
-          @if (v.kind === 'method') {
+          @if (v.kind === 'method' || v.kind === 'test') {
             <button class="outline lineage-inspect" (click)="openFlow(v, selectionVersion === base, true)">
               <lucide-icon name="workflow" [size]="15" />Business flow<lucide-icon
                 name="arrow-right"
@@ -566,7 +578,7 @@
             }
           }
           @if (guards.length) {
-            <details class="guards">
+            <details class="guards" [open]="guardList" (toggle)="guardList = $any($event.target).open">
               <summary>
                 <lucide-icon name="git-branch" [size]="15" />Guard conditions <span>{{ guards.length }}</span
                 ><lucide-icon name="chevron-down" [size]="14" />
@@ -905,6 +917,40 @@
           </p>
           @for (w of s?.warnings; track $index) {
             <div class="run">{{ w }}</div>
+          }
+        }
+        @case ('share') {
+          <h2>Link to this view</h2>
+          <p>
+            Open on this Graph installation. Links include visible searches and filters. Private notes stay in
+            the local catalog.
+          </p>
+          @for (frozen of [false, true]; track frozen) {
+            <div class="link-option">
+              <strong>{{ frozen ? 'Snapshot link' : 'Live link' }}</strong>
+              <p>
+                {{
+                  frozen
+                    ? 'Use the saved source version, including the comparison baseline.'
+                    : rev.startsWith('b:')
+                      ? 'Follow the selected branch on reopen.'
+                      : 'Use the latest working directory on reopen.'
+                }}
+              </p>
+              <div class="row">
+                <input
+                  #address
+                  type="text"
+                  readonly
+                  [attr.aria-label]="frozen ? 'Snapshot link' : 'Live link'"
+                  [value]="shareUrl(frozen)"
+                  (click)="address.select()"
+                />
+                <button class="primary-btn" [disabled]="!address.value" (click)="copyLink(address)">
+                  Copy
+                </button>
+              </div>
+            </div>
           }
         }
         @case ('shortcuts') {

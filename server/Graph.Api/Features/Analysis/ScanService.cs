@@ -10,13 +10,16 @@ internal record ScanResult(Snapshot Snapshot, bool Cached, double AnalysisMs, in
 
 public sealed class ScanService(Catalog catalog, GraphAnalyzer analyzer)
 {
-    const string AnalyzerVersion = "16";
+    const string AnalyzerVersion = "17";
     private AnalysisSession session = new();
     private string? workspaceKey;
     private string? activeSnapshot;
 
     internal ScanResult Analyze(Repo repo, string? rev, AnalysisProfile profile, bool local)
     {
+        if (!local && rev?.StartsWith("b:", StringComparison.Ordinal) == true)
+            rev = SourceReader.Versions(repo.Root).SingleOrDefault(r => r.Kind == "branch" && r.Label == rev[2..])?.Value
+                ?? throw new ArgumentException("Branch unavailable in this repository.");
         var input = local ? SourceReader.Local(repo.Root, profile) : SourceReader.AtCommit(repo.Root, rev!, profile);
         var snapshot = Index(repo, input, profile, local, out var cached, out var analysisMs);
         return new(snapshot, cached, analysisMs, local && !cached ? session.ReusedFiles : 0,

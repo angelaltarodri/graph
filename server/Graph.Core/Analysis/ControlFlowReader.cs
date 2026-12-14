@@ -18,8 +18,10 @@ public static class ControlFlowReader
 
     // Assign every statement its normal successor. Lower blocks from the end so
     // both arms share one continuation, even with nested exits and loop jumps.
-    private sealed class Reader(CodeGraph graph, IReadOnlyDictionary<string, string> files, Node method)
+    private sealed class Reader(CodeGraph graph, IReadOnlyDictionary<string, string> files, Node method, int depth = 0)
     {
+        readonly ILookup<string, ServiceBinding> bindings = graph.Bindings.ToLookup(b => b.Contract);
+        readonly ILookup<int, CallHint> hints = graph.Hints.Where(h => h.Owner == method.Id).ToLookup(h => h.Site);
         readonly Dictionary<string, SyntaxNode> roots = [];
         readonly Dictionary<string, bool> throwing = [];
         readonly List<FlowStep> steps = [];
@@ -44,11 +46,21 @@ public static class ControlFlowReader
             var syntax = Declaration(method);
             if (syntax == null || syntax.ContainsDiagnostics)
                 return new(method.Id, null, [], ["No matching, parseable declaration in this snapshot."]);
+            return BuildBody(syntax);
+        }
+
+        ControlFlow BuildBody(SyntaxNode syntax)
+        {
             if (sites[null].Any()) warnings.Add("This snapshot lacks precise call sites. Rescan to follow helpers.");
             if (graph.Unresolved.TryGetValue(method.Path, out var lines) &&
                 lines.Any(line => line >= method.Line && line <= method.End))
                 warnings.Add("Some calls in this source range could not be resolved. Inspect the source before following effects.");
-            var end = Step("exit", null, "End of method");
+            var end = Step("exit", null, depth == 0 ? "End of method" : "End of callback");
+            if (depth != 0)
+            {
+                var last = syntax.GetLocation().GetLineSpan().EndLinePosition.Line + 1;
+                steps[end] = steps[end] with { Line = last, End = last };
+            }
             int? first = syntax switch
             {
                 BaseMethodDeclarationSyntax { Body: { } body } => Statement(body, end, default),
@@ -77,10 +89,25 @@ public static class ControlFlowReader
             return text.Length > limit ? text[..limit] + "…" : text;
         }
 
+        static InvocationExpressionSyntax? OuterCall(SyntaxNode? syntax)
+        {
+            var value = syntax switch
+            {
+                ReturnStatementSyntax ret => ret.Expression,
+                VariableDeclaratorSyntax v => v.Initializer?.Value,
+                AssignmentExpressionSyntax a => a.Right,
+                ExpressionSyntax expression => expression,
+                _ => null
+            };
+            if (value is AwaitExpressionSyntax awaited) value = awaited.Expression;
+            return value as InvocationExpressionSyntax;
+        }
+
         int Step(string kind, SyntaxNode? syntax, string label, int? next = null)
         {
             var id = steps.Count;
             var calls = new List<FlowCall>();
+            var primary = OuterCall(syntax);
             if (syntax != null && syntax is not (AnonymousFunctionExpressionSyntax or ForStatementSyntax) && kind != "unknown")
             {
                 // Calls in nested lambdas and local functions have separate execution contexts.
@@ -90,13 +117,33 @@ public static class ControlFlowReader
                 foreach (var position in positions)
                 {
                     foreach (var link in sites[position])
-                        calls.Add(new(link.To, link.Kind, link.Line));
+                    {
+                        var outer = primary?.SpanStart == position;
+                        calls.Add(new(link.To, link.Kind, link.Line, outer));
+                        var matches = bindings[link.To].ToArray();
+                        foreach (var binding in matches)
+                            calls.Add(new(binding.Implementation, matches.Length == 1 ? "implementation" : "possibleImplementation",
+                                link.Line, outer, binding.Owner, binding.Line));
+                    }
                 }
             }
             var source = syntax == null ? "" : Compact(syntax, 420);
+            var hint = StepDescription.Describe(kind, syntax);
+            if (primary != null && kind is "action" or "return" &&
+                hints[primary.SpanStart].FirstOrDefault()?.Description is { } bound &&
+                (bound.Role != "http" || kind == "return")) hint = bound;
+            ControlFlow? callback = null;
+            if (primary != null && kind is "action" or "return")
+            {
+                var blocks = primary.ArgumentList.Arguments.Select(a => a.Expression)
+                    .OfType<LambdaExpressionSyntax>().Where(l => l.Body is BlockSyntax).ToArray();
+                if (blocks.Length == 1 && depth == 0)
+                    callback = new Reader(graph, files, method, depth + 1).BuildBody(blocks[0]);
+                else if (blocks.Length > 0) warnings.Add($"L{Line(primary)} · Additional callbacks require source inspection.");
+            }
             var step = new FlowStep(id, kind, label, syntax == null ? method.End : Line(syntax),
                 syntax?.GetLocation().GetLineSpan().EndLinePosition.Line + 1 ?? method.End, source, [], calls,
-                StepDescription.Describe(kind, syntax), syntax?.SpanStart, syntax?.Span.End);
+                hint, syntax?.SpanStart, syntax?.Span.End, callback);
             steps.Add(step);
             if (next != null) Connect(id, "Next", next.Value);
             return id;

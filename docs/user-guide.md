@@ -32,16 +32,29 @@ For the physical layout, choose **Structure** or select a project, folder, file,
 
 Place the pointer over a diagram. Use the wheel to move vertically, Shift + wheel to move horizontally, or a two-axis trackpad to move in both directions. Drag the background to pan. Hold **⌘** or **Ctrl** and scroll to zoom, or pinch. Use the same modifier with **+**, **−** or **0** over the diagram for keyboard zoom or actual size. If a system gesture intercepts the input, use the diagram buttons. Click the percentage for actual size or **Fit to view** for an overview. In **Database lineage**, these controls apply to the read/write diagram. Evidence and filters keep their text size.
 
+## Reopen a view
+
+Graph updates the browser address as you navigate. Bookmark the address, reload it, or paste it into another tab on the same installation. Use the browser's Back and Forward buttons for changes of repository, version, page, diagram, focus, selection, table, detail level or source. Moving the camera, following individual steps and typing update the current entry. The inspector's **Back** retraces individual steps during the current exploration.
+
+Use **Copy view link** in the top bar to choose a version.
+
+- **Live link** follows the selected branch. From a commit or saved snapshot, it opens the working directory. A changed flow can reopen at the first step. If the linked source moved or changed, select its current line.
+- **Snapshot link** opens the saved version, including the saved baseline when comparing. Use it for a review that should point to the same evidence later. The source snapshot must remain in the local catalog. Reports and notes are separate records and can still change.
+
+Links can preserve a selected card, open source and line, searches, filters, expanded checks, a table or access group, and the diagram position and zoom. They contain searches and branch names. Review the address before sharing it. The link does not export a repository, note, test report or source file. It cannot start a test, import a report or save edits.
+
 ## Read a business flow
 
-Select a method or HTTP action on **Map** and choose **Business flow**. On a small screen, use the view menu. If a controller sends a request, open the **Inferred handler** under **Follow a call** to read its implementation. The back arrow beside the title returns to the caller.
+Select a method or HTTP action on **Map** and choose **Business flow**. On a small screen, use the view menu. Start with an **API endpoint** when investigating what the application does. Search results put **Tests & helpers** in a separate section. A **Test helper** can create a record to arrange a test. The banner above that diagram explains its role.
+
+**Overview** can follow a controller into a handler or registered service. Read the method name under **Step details** to see where a card came from. For a registered implementation, use **View registration** to check the mapping. **Detailed** opens the selected method with all groups expanded. Use browser Back to return to the original overview. **Follow a call** lets you open an individual method and return with the arrow beside its title.
 
 ![Business flow with a shipping decision, optional delivery and common invoice insert](images/business-flow.png)
 
 1. Start with the main decisions. In this example **Yes** assigns a delivery and **No** bypasses that step. Both paths reach the invoice insert. Hover or focus an answer to trace its arrow and highlight both ends. Click it to go to the destination. Red arrows lead to explicit or inferred throws.
 2. Select a grouped card. Read **Inside this group**, choose a specific step or select **Expand group** to reveal the checks and exits. **Collapse group** restores the summary. Search for a phrase or line such as `L41` to locate a step inside a group.
 3. Choose **View source** to verify the selected line. Click a **Data access** row to check a table operation. Select **Related tests** in the inspector or the test count above the diagram to see method-level tests, their report status and links to their definitions.
-4. Switch to **Control flow** for statement-level detail and back to **Business flow** for the summary. Follow calls separately. Choosing an answer navigates the source and leaves other possibilities available.
+4. At **Callback supplied**, choose **If invoked** to explore the supplied body or **Caller path** to follow the enclosing code. The diagram leaves callback timing open. Switch to **Control flow** to check the statements in the owning method. A callback appears at the call that receives it.
 
 See [how to interpret a summary](reading-the-map.md#reading-business-flow) before using it to assess a change.
 

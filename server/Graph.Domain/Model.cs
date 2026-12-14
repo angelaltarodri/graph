@@ -16,11 +16,15 @@ public record Node(string Id, string Kind, string Name, string Detail, string? P
 public record Link(string From, string To, string Kind, int Line,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Site = null);
 public record DispatchSite(string From, string Request, int Line, int? Site = null);
+public record ServiceBinding(string Owner, int Line, string Contract, string Implementation);
+public record CallHint(string Owner, int Site, FlowHint Description);
 public record CodeGraph(List<Node> Nodes, List<Link> Links, List<string> Warnings)
 {
     // Snapshot-only evidence lets a restarted server reuse per-file analysis.
     public Dictionary<string, List<int>> Unresolved { get; init; } = [];
     public List<DispatchSite> Dispatches { get; init; } = [];
+    public List<ServiceBinding> Bindings { get; init; } = [];
+    public List<CallHint> Hints { get; init; } = [];
     public List<StoreFact> Store { get; init; } = [];
 }
 public record Revision(string Value, string Label, string Kind);

@@ -118,7 +118,8 @@ try {
     await new Promise((r) => setTimeout(r, 100));
   }
   browser = await chromium.launch({ executablePath: existsSync(chrome) ? chrome : undefined });
-  const page = await browser.newPage({ viewport: { width: 1366, height: 850 } });
+  const context = await browser.newContext({ viewport: { width: 1366, height: 850 } });
+  const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (err) => errors.push(err.message));
   page.on('console', (message) => {
@@ -180,6 +181,8 @@ try {
   await flow.locator('.helper').filter({ hasText: 'Inferred handler' }).waitFor();
   await flow.getByTitle('Open call graph').click();
   await page.getByTitle('Business flow', { exact: true }).click();
+  await step('Ship?').waitFor();
+  await flow.locator('.purpose').filter({ hasText: 'API endpoint' }).waitFor();
   await flow.locator('.helper').filter({ hasText: 'Inferred handler' }).click();
   await flow.locator('.fold').filter({ hasText: '1 error exit' }).waitFor();
   await flow.locator('.expand-group').click();
@@ -196,6 +199,45 @@ try {
   await flow.getByTitle('Actual size').filter({ hasText: '85%' }).waitFor();
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: join(tmpdir(), 'graph-business-flow.png'), animations: 'disabled' });
+  await page.getByTitle('Copy view link').click();
+  const live = await page.getByLabel('Live link', { exact: true }).inputValue();
+  const pinned = await page.getByLabel('Snapshot link', { exact: true }).inputValue();
+  assert.match(live, /#map\/business\?.*rev=local/);
+  assert.match(pinned, /rev=s%3A[0-9a-f]{64}/);
+  assert.ok(!pinned.includes('Demo') && !pinned.includes(encodeURIComponent(project)));
+  await page.keyboard.press('Escape');
+  const bookmark = await page.context().newPage();
+  bookmark.setDefaultTimeout(10000);
+  await bookmark.goto(pinned);
+  await bookmark.locator('.step[aria-pressed=true]').filter({ hasText: 'Ship?' }).waitFor();
+  await bookmark.getByTitle('Actual size').filter({ hasText: '85%' }).waitFor();
+  assert.equal(await bookmark.getByLabel('Find a step').inputValue(), 'order.Ship');
+  await bookmark.getByRole('button', { name: 'Detailed', exact: true }).click();
+  await bookmark.waitForURL(/level=detailed/);
+  await bookmark.goBack();
+  await bookmark.waitForURL(/level=overview/);
+  await bookmark.goForward();
+  await bookmark.waitForURL(/level=detailed/);
+  await bookmark.setViewportSize({ width: 390, height: 844 });
+  await bookmark.goto(pinned);
+  const activeCard = bookmark.locator('.step[aria-pressed=true]').filter({ hasText: 'Ship?' });
+  await activeCard.waitFor();
+  await bookmark.waitForFunction(() => {
+    const el = document.querySelector('.step[aria-pressed=true]');
+    if (!el) return false;
+    const box = el.getBoundingClientRect();
+    const frame = el.closest('.viewport').getBoundingClientRect();
+    return (
+      box.left >= frame.left && box.right <= frame.right && box.top >= frame.top && box.bottom <= frame.bottom
+    );
+  });
+  await bookmark.close();
+  // A change to another file must keep the active branch, step and camera.
+  const refreshed = page.waitForResponse((r) => r.url().includes('/view?rev=local') && r.status() === 200);
+  write('A sample.cs', update + '\n// unrelated edit\n');
+  await (await refreshed).finished();
+  await flow.locator('.step[aria-pressed=true]').filter({ hasText: 'Ship?' }).waitFor();
+  await flow.getByTitle('Actual size').filter({ hasText: '85%' }).waitFor();
   await follow('Yes');
   await flow.locator('.site').filter({ hasText: 'deliveries' }).click();
   assert.match(await page.locator('.sourcecode .hl').innerText(), /new Delivery/);
@@ -226,6 +268,9 @@ try {
   await click('Browse tables');
   await page.getByLabel('Search tables or entities').fill('invoices');
   await page.locator('.choices button').first().click();
+  await page.waitForURL(/#map\/lineage\?.*table=/);
+  await page.reload();
+  await page.locator('.fk').first().waitFor();
   assert.equal(await page.locator('.fk').count(), 2);
   await page.locator('.return').click();
   await page.locator('.hub-card button').click();
@@ -239,11 +284,16 @@ try {
     assert.ok(await page.locator('.result .' + kind).count());
   await page.locator('.result').filter({ hasText: 'Previous' }).click();
   await click('View source');
+  await page.waitForURL(/#diff\/.*base=b%3Amain.*source=.*prior=1/);
+  await page.reload();
   await page.locator('.sourcecode .hl').waitFor();
   assert.match(await page.locator('.sourcecode').innerText(), /Previous/);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await tab(1);
+  const restored = page.waitForResponse((r) => r.url().includes('/view?rev=local') && r.status() === 200);
+  write('A sample.cs', update);
+  await (await restored).finished();
   await click('Import TRX');
   await page.locator('input[type=file]').setInputFiles(join(project, 'test.trx'));
   await page.locator('input[type=checkbox]').check();
@@ -257,11 +307,20 @@ try {
   await page.keyboard.press('Escape');
   write('A sample.cs', update.replace('100', '101'));
   await page.locator('.result .stale').waitFor();
+  await page.getByPlaceholder('Search tests or files').fill('RejectDiscount');
   await text('Discount limits').waitFor();
+  await page.waitForURL(/#tests\/.*query=RejectDiscount/);
+  assert.doesNotMatch(decodeURIComponent(page.url()), /limits|total/);
   await page.reload();
-  await page.locator('.card.central').waitFor();
-  await tab(1);
   await text('Discount limits').waitFor();
+  assert.equal(await page.getByPlaceholder('Search tests or files').inputValue(), 'RejectDiscount');
+  await page.locator('.result').first().click();
+  await page.locator('.lineage-inspect').filter({ hasText: 'Business flow' }).click();
+  await flow.locator('.test-context').filter({ hasText: 'test definition' }).waitFor();
+  await page.goBack();
+  await page.getByPlaceholder('Custom label').waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByPlaceholder('Search tests or files').fill('');
   await page.getByLabel('Code version').selectOption({ label: 'feature' });
   await page.locator('.result .passed').waitFor();
   await page.getByLabel('Code version').selectOption({ label: 'main' });
@@ -277,8 +336,7 @@ try {
   assert.ok(!local.nodes.some((n) => n.name === 'ExcludedMigration' || n.kind === 'test'));
   assert.equal(local.profile.mode, 'custom');
   await tab(0);
-  const feature = git('rev-parse', 'feature').trim();
-  const gitView = page.waitForResponse((r) => r.url().includes('/view?rev=' + feature));
+  const gitView = page.waitForResponse((r) => r.url().includes('/view?rev=b%3Afeature'));
   await page.getByLabel('Code version').selectOption({ label: 'feature' });
   const branch = await (await gitView).json();
   assert.equal(branch.profile.mode, 'custom');

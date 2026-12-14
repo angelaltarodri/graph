@@ -1,6 +1,7 @@
 import { Component, Input, Output, EventEmitter, SimpleChanges, ViewChild, ElementRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideAngularModule } from 'lucide-angular';
+import { key, ViewState } from './features/navigation/view-link';
 import { ScrollViewport } from './features/viewport/scroll-viewport';
 import { api } from './api';
 import { Snapshot, Vertex, label, context } from './model';
@@ -43,11 +44,51 @@ export class LineageView {
   keyLimit = 10;
   rowLimit = 15;
   lanes: { title: string; groups: Group[]; write: boolean; limit: number }[] = [];
+  @ViewChild(ScrollViewport) viewport?: ScrollViewport;
+  scrollTop = 0;
+  ready: Promise<void> = Promise.resolve();
+  capture(): Partial<ViewState> {
+    return {
+      ...this.viewport?.position(),
+      table: this.selected?.id,
+      picker: this.picker,
+      lookup: this.picker ? this.query : undefined,
+      access: this.active ? key(this.active.id) : undefined,
+      writes: !!this.active && this.lanes.some((l) => l.write && l.groups.includes(this.active!)),
+      query: this.filter,
+      direct: !this.follow,
+      include: this.includeTests,
+      keys: this.showKeys,
+      scroll: this.scrollTop,
+    };
+  }
+  restore(v: ViewState) {
+    this.follow = !v.direct;
+    this.includeTests = !!v.include;
+    this.choose(v.table ? this.tables.get(v.table) : undefined);
+    const lane = this.lanes.find((l) => l.write === !!v.writes);
+    const group = lane?.groups.find((g) => key(g.id) === v.access);
+    if (group && lane) lane.limit = Math.max(lane.limit, lane.groups.indexOf(group) + 1);
+    this.resetRows(group);
+    this.filter = v.query ?? '';
+    this.findRows();
+    this.showKeys = !!v.keys;
+    if (v.picker) {
+      this.picker = true;
+      this.query = v.lookup ?? '';
+      this.findTables();
+    }
+    return !((v.table && !this.selected) || (v.access && !group));
+  }
+  restorePosition(v: ViewState) {
+    this.viewport?.restore(v);
+    this.scroll?.nativeElement.scrollTo(0, v.scroll ?? 0);
+  }
   private ticket = 0;
   ngOnChanges(changes: SimpleChanges) {
     if (changes.repo || changes.snapshot) {
       this.nodes = new Map(this.snapshot.nodes.map((node) => [node.id, node]));
-      this.load();
+      this.ready = this.load();
     } else if (changes.focus) this.choose();
   }
   async load() {

@@ -13,19 +13,17 @@
     <div>
       <div class="headline-flow">
         <span>{{ label(focus) }}</span>
-        <button
-          (click)="switchFlow.emit(!business)"
-          [title]="business ? 'Open control flow' : 'Open business flow'"
-        >
+        <button (click)="switchDiagram()" [title]="business ? 'Open control flow' : 'Open business flow'">
           <lucide-icon [name]="business ? 'git-branch' : 'workflow'" [size]="14" />{{
             business ? 'Control flow' : 'Business flow'
           }}
         </button>
-        <button (click)="callGraph.emit(focus)" title="Open call graph">
+        <button (click)="callGraph.emit(selectedOwner)" title="Open call graph">
           <lucide-icon name="waypoints" [size]="14" />Call graph
         </button>
       </div>
       <div class="metadata">
+        <span class="purpose" [class.testing]="testContext">{{ purpose }}</span>
         {{ focus.endpoint || focus.detail + '.' + focus.name }} ·
         {{ business ? 'Inferred summary' : 'Static analysis' }}
       </div>
@@ -69,13 +67,26 @@
 } @else {
   <div class="flow-main">
     <section class="workspace-flow">
+      @if (business && testContext) {
+        <div class="test-context">
+          <lucide-icon name="flask-conical" [size]="15" />Test code ·
+          {{ purpose === 'Test helper' ? 'This helper supports a test.' : 'This is a test definition.' }}
+          Choose an API endpoint to trace application behavior.
+        </div>
+      }
       <div class="summary">
+        @if (business) {
+          <div class="levels" role="group" aria-label="Business flow detail">
+            <button [attr.aria-pressed]="!detailed" (click)="changeLevel(false)">Overview</button>
+            <button [attr.aria-pressed]="detailed" (click)="changeLevel(true)">Detailed</button>
+          </div>
+        }
         <button title="Go to start" (click)="select(data.first!)">
           <lucide-icon name="focus" [size]="15" />Start
         </button>
         <span>{{ data.steps.length }} {{ business ? 'cards' : 'steps' }}</span>
         <span>{{ decisions }} {{ decisions === 1 ? 'branch' : 'branches' }}</span>
-        <span>{{ exits }} {{ business ? 'total exits' : exits === 1 ? 'exit' : 'exits' }}</span>
+        <span>{{ exits }} {{ business ? 'total ' : '' }}{{ exits === 1 ? 'exit' : 'exits' }}</span>
         @if (business) {
           <button class="test-button" (click)="showTests()" title="Related tests">
             <lucide-icon name="flask-conical" [size]="14" />{{ tests.length }}
@@ -168,7 +179,7 @@
               [attr.data-line]="item.line"
               [attr.data-kind]="typeOf(item)"
               [attr.aria-pressed]="item.id === selected.id"
-              [title]="item.label"
+              [title]="item.context ? item.context + ' · ' + item.label : item.label"
               [class.hit]="found.includes(item)"
               (mouseenter)="hovered = item.id"
               (mouseleave)="hovered = undefined"
@@ -208,11 +219,25 @@
       </div>
       <div class="kind" [attr.data-kind]="typeOf(selected)"><i></i>{{ types[selected.kind] }}</div>
       <h2>{{ selected.label }}</h2>
+      @if (business) {
+        <p class="owner">{{ stepOwner }}</p>
+        @if (selected.context) {
+          <div class="origin">{{ selected.context }}</div>
+        }
+        @if (selected.kind === 'callback' || selected.context?.startsWith('Callback')) {
+          <p class="limit">
+            The body is passed to another method. Invocation, timing and completion are unknown.
+          </p>
+        }
+        @if (selected.kind === 'implementation' || selected.kind === 'dispatch') {
+          <p class="limit">This path follows a single inferred target. Runtime wiring may differ.</p>
+        }
+      }
       <button class="source-link" (click)="source(selected.line)">
         <lucide-icon name="file-code-2" [size]="15" />View source · L{{ selected.line }}
       </button>
       @if (block; as group) {
-        @if (group.members.length > 1) {
+        @if (!detailed && group.members.length > 1) {
           <button class="expand-group" (click)="toggle(group)" [attr.aria-expanded]="expanded.has(group.id)">
             <lucide-icon [name]="expanded.has(group.id) ? 'list-collapse' : 'unfold-vertical'" [size]="15" />
             {{ expanded.has(group.id) ? 'Collapse group' : 'Expand group' }} ·
@@ -243,7 +268,7 @@
           }
         }
         @if (group.effects.length) {
-          <h3>{{ expanded.has(group.id) ? 'Group data access' : 'Data access' }}</h3>
+          <h3>{{ expanded.has(group.id) || detailed ? 'Group data access' : 'Data access' }}</h3>
           @for (site of group.effects; track $index) {
             <button class="part site" (click)="source(site.line)">
               <small>L{{ site.line }}</small
@@ -278,27 +303,33 @@
           @if (nodes.get(call.target); as dest) {
             <button class="route helper" [disabled]="dest.id === focus.id" (click)="follow(dest)">
               <span
-                ><b>{{
-                  call.kind === 'dispatch'
-                    ? 'Inferred handler'
-                    : call.kind === 'candidate'
-                      ? 'Possible handler'
-                      : 'Call'
-                }}</b
+                ><b>{{ callKinds[call.kind] || 'Call' }}</b
                 ><small>L{{ call.line }}</small
                 ><lucide-icon name="arrow-right" [size]="14"
               /></span>
               <strong>{{ label(dest) }}{{ dest.id === focus.id ? ' · Recursive call' : '' }}</strong>
               <small>{{ dest.detail }}.{{ dest.name }}</small>
             </button>
+            @if (call.registration && call.registrationLine) {
+              @if (nodes.get(call.registration); as registration) {
+                <button
+                  class="source-link binding"
+                  (click)="openSource.emit({ node: registration, line: call.registrationLine })"
+                >
+                  <lucide-icon name="file-code-2" [size]="14" />View registration · L{{
+                    call.registrationLine
+                  }}
+                </button>
+              }
+            }
           }
         }
       }
       @if (business) {
-        <details #testList class="test-list">
+        <details #testList class="test-list" (toggle)="testsVisible = testList.open">
           <summary>Related tests · {{ tests.length }}</summary>
           <p class="limit">
-            Tests calling this method. A passing run does not establish coverage of this step.
+            Tests calling {{ stepOwner }}. A passing run does not establish coverage of this step.
           </p>
           @for (test of tests; track test.id) {
             <button class="route" (click)="openSource.emit({ node: test, line: test.line })">
@@ -319,7 +350,7 @@
         <p class="warn">{{ warning }}</p>
       }
       <p>
-        Paths describe local code. A branch can depend on inputs or stored state. Following it does not
+        Paths describe source code. A branch can depend on inputs or stored state. Following it does not
         execute the method.
       </p>
     </section>

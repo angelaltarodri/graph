@@ -32,11 +32,15 @@ An installed package may be used through extension methods, configuration, gener
 
 ## Reading business flow
 
-**Business flow** summarizes one method at a time. The captions use identifiers and recognizable expressions. They can be incomplete when names are generic or the method delegates work. **Inferred handler** indicates a dispatch inferred from the request type. Open a call to read its own flow. The diagram cannot establish middleware behavior or the transaction outcome.
+**Business flow** uses code structure, names and selected framework calls to describe a possible path. **Overview** can include the first layer of delegated methods. **Detailed** keeps one method and its supplied callbacks. Check the displayed method and source line for each step.
+
+- **API endpoint**, **Application**, **Infrastructure**, **Test**, **Test helper** and **Unknown** describe inferred context. Graph uses detected routes, tests in the same class, test project references and naming conventions. A helper may prepare real entities inside a test. Its name alone cannot identify a production entry point.
+- **Inferred handler** uses the request type. **Registered implementation** links a call through an interface to a registration in the analyzed code. Several possible targets stay in the inspector. Registrations can be conditional. **Resume** marks a normal continuation in the caller.
+- **If invoked** explores one supplied block lambda. **Caller path** continues past the call. These arrows describe two places to inspect. They cannot establish whether, when or how often a callback runs, or whether a transaction commits.
 
 - An amber **Validation** groups checks and their error exits. **Continue** leads to the next step if the checks allow it. Expand the group to inspect the direction of each check. A **Yes** can mean rejection.
 - **Data access** links a step to the current model. Inspect the table name, access kind and source. **Save call** locates a request to save changes.
-- The header counts visible cards and branching cards. **Total exits** includes folded exits. **Related tests** counts distinct test definitions that directly call this method. A test result describes a run of the test. The method link cannot tell you which branch it exercised.
+- The header counts visible cards and branching cards. **Total exits** includes folded exits. **Related tests** counts distinct test definitions that directly call the selected step's method. A test result describes a run of the test. The method link cannot tell you which branch it exercised.
 
 ## Reading control flow
 

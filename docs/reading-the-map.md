@@ -28,6 +28,24 @@ The map describes static relationships. The order of cards does not indicate tim
 
 An installed package may be used through extension methods, configuration, generated code, reflection, or an indirect dependency. A missing usage edge alone is insufficient evidence to remove a package. Click **Live** or the project and method counts to see scan diagnostics. Zero warnings only applies to the constructs the analyzer visited.
 
+## Reading database lineage
+
+An operation groups access sites by mapped entity. A table view groups sites by the method containing them. The same mapping or method can occur on both sides. Each count describes distinct entries in that column. Expand a card to see multiple source locations.
+
+| Evidence | What to check |
+| --- | --- |
+| Read | Graph found a query or navigation access. A deferred query may never execute. |
+| Insert, Update, Delete | The code calls a recognized EF Core operation. Inspect its arguments and surrounding control flow. |
+| Related insert | A new related object is assigned to an entity or added to a navigation collection. EF tracking and model configuration determine persistence. |
+| Possible update | Code assigns a property on a potentially tracked object or its navigation. Tracking settings and later changes can alter the outcome. |
+| Conditional | Every displayed site in the group has an enclosing condition or loop. The absence of this label gives no guarantee that a site runs. |
+| Save calls | Each line opens a save invocation. Multiple calls can share a transaction. A successful commit requires separate evidence. |
+| Foreign keys | A model declaration links a dependent entity to its principal. Open the line to inspect the property. Two tables used by the same method can be unrelated in the model. |
+
+Graph follows up to four calls or single-candidate dispatches from the selected method. It shows one shortest route per reachable method. Competing handlers and test links are excluded from traversal. In table mode, the test switch applies to methods identified as tests. Other helpers in a test project may still appear.
+
+The view uses explicit, unambiguous EF Core mappings from the selected snapshot. The footer counts detected access sites without such a mapping across the whole snapshot. A missing card can also reflect an unsupported pattern, missing project references or a call beyond the depth limit. Raw SQL, schema conventions, database triggers and runtime query results are outside this analysis.
+
 ## Reading test evidence
 
 A test node represents one discovered method. Multiple parameterized cases can map to that method. The description comes from a display name, an XML summary, or a split method name. The assertion summary recognizes common assertion forms. Read the actual test to determine which business condition it checks.

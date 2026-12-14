@@ -36,6 +36,7 @@ public sealed class GraphAnalyzer
         public List<(Node Node, SyntaxNode Body, SemanticModel Model)> Bodies { get; } = [];
         public List<Link> Links { get; } = [];
         public List<DispatchSite> Sites { get; } = [];
+        public List<StoreFact> Store { get; } = [];
     }
 
     private static Index BindSymbols(List<Project> projects, Dictionary<string, string> files, CodeGraph graph, PackageMetadata? metadata, AnalysisSession? session)
@@ -84,6 +85,7 @@ public sealed class GraphAnalyzer
                             index.Methods.Add(node.Id[(project.Id.Length + 1)..], node.Id);
                         calls.Links.AddRange(plan.Links[node.Id]);
                         calls.Sites.AddRange(plan.Sites[node.Id]);
+                        calls.Store.AddRange(plan.Store[node.Id]);
                     }
                     if (plan.Unresolved.TryGetValue(path, out var lines)) graph.Unresolved[path] = lines;
                     continue;
@@ -184,6 +186,7 @@ public sealed class GraphAnalyzer
         {
             graph.Links.AddRange(file.Links);
             graph.Dispatches.AddRange(file.Sites);
+            graph.Store.AddRange(file.Store);
             ResolveFile(index, graph, file);
         }
         var unresolved = graph.Unresolved.Sum(row => row.Value.Count);
@@ -201,6 +204,7 @@ public sealed class GraphAnalyzer
     {
         foreach (var (node, body, model) in file.Bodies)
         {
+            StoreReader.Observe(node, body, model, graph.Store);
             foreach (var call in body.DescendantNodes().Where(s => s is InvocationExpressionSyntax or BaseObjectCreationExpressionSyntax))
             {
                 if (model.GetSymbolInfo(call).Symbol is not IMethodSymbol target)

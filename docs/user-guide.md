@@ -26,6 +26,20 @@ For the physical layout, choose **Structure** or select a project, folder, file,
 4. Select the handler. Check its declaring class and method in the side panel. **Filter connections** narrows large lists by name, path or relationship. Choose a connection to follow it, or a line number to inspect the caller.
 5. When available, expand **Guard conditions**. Filter by a field, condition or action. Click a result to open the exact branch. Inspect the surrounding conditions to see which inputs reach it. A helper named `Throw` may have its own logic.
 
+## Explore database lineage
+
+Choose a repository that configures tables with EF Core `ToTable`. Graph itself uses SQLite commands, so its own workspace shows an empty lineage view. If you opened a snapshot created before this feature, select **Working directory** or a Git revision to analyze the source again.
+
+![The example Orders endpoint reads customers and may insert an invoice and a related delivery](images/lineage.png)
+
+1. In **Entry points**, select an operation such as **Orders → POST Add** in the example. Choose **Database lineage** in the map toolbar. You can also open it from a method's details.
+2. Read **Reads** on the left and **Writes** on the right. A table can appear on both sides. Leave **Follow calls and inferred dispatch** checked to include handlers and helpers. Clear it to isolate the selected method. **Show more** reveals additional entries.
+3. Select **deliveries** under **Writes**. In **Evidence**, check the condition beside **Related insert**. Open a line number to see where the object is created. Press **Esc** to return. A line under **Save calls** opens the save site. Use **Show all** to restore the full list of access sites.
+4. Choose **Explore table** to see all detected **Writers** and **Readers** for that mapping. Use **Include test methods** to add discovered tests. To start directly with another table, choose **Browse tables** and search by table or entity name.
+5. Open **Foreign keys** to inspect declared relationships. Select the line beside a key to check its configuration or a table name to follow it. **View mapping** opens the table declaration. Select a writer or reader and choose **Call graph** to investigate its callers.
+
+The [lineage legend](reading-the-map.md#reading-database-lineage) explains conditional writes, missing tables and the limits of the analysis.
+
 ## Add projects and notes
 
 Click the workspace name next to the Graph logo, then **New** to create a workspace. Enter its name and use **Add repository** to enter the absolute path of a local repository. The plus sign beside the repository selector adds another folder to the same workspace. Use the selector to switch between repositories.

@@ -11,7 +11,7 @@ namespace Graph.Api;
 public sealed class ScanService(Catalog catalog, RepositoryMonitor monitor, GraphAnalyzer analyzer)
 {
     private readonly object scanLock = new();
-    const string AnalyzerVersion = "9";
+    const string AnalyzerVersion = "13";
     private AnalysisSession session = new();
     private string? workspaceKey;
     private string? activeSnapshot;

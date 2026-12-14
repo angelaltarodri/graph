@@ -1380,3 +1380,34 @@ kbd {
   background: white;
   z-index: 1;
 }
+.lineage-shortcut {
+  color: #32615c;
+  font-size: 12px;
+  font-weight: 560;
+  border: 1px solid #d3e4e0;
+  padding: 7px 10px;
+  gap: 6px;
+  border-radius: 8px;
+}
+.lineage-shortcut:hover,
+.lineage-inspect:hover {
+  color: #0b7368;
+  background: #e6f6f2;
+}
+.lineage-inspect {
+  color: #157267;
+  width: 100%;
+  justify-content: start;
+}
+.lineage-inspect lucide-icon:last-child {
+  margin-left: auto;
+}
+@media (max-width: 990px) {
+  .lineage-shortcut span {
+    display: none;
+  }
+  .lineage-shortcut {
+    padding: 6px;
+    border: none;
+  }
+}

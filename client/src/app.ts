@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { DomSanitizer } from '@angular/platform-browser';
 import { LucideAngularModule } from 'lucide-angular';
 import { Canvas } from './canvas';
+import { LineageView } from './lineage';
 import { api } from './api';
 import {
   Vertex,
@@ -51,7 +52,7 @@ const q = encodeURIComponent;
 @Component({
   selector: 'graph-root',
   standalone: true,
-  imports: [FormsModule, DatePipe, LucideAngularModule, Canvas],
+  imports: [FormsModule, DatePipe, LucideAngularModule, Canvas, LineageView],
   templateUrl: 'app.html',
 })
 export class App {
@@ -484,7 +485,8 @@ export class App {
       requestAnimationFrame(() =>
         document.querySelector('.endpoint.chosen')?.scrollIntoView({ block: 'nearest' }),
       );
-    if (this.mode === 'calls' && (v.kind === 'method' || v.kind === 'test')) this.callFocus = v;
+    if ((this.mode === 'calls' || this.mode === 'lineage') && (v.kind === 'method' || v.kind === 'test'))
+      this.callFocus = v;
     let key = v.parent;
     while (key) {
       this.expanded.add(key);
@@ -514,16 +516,20 @@ export class App {
   setMode(mode: Mode) {
     if (this.showOld) this.focus = this.bestFocus();
     this.mode = mode;
-    this.entries = mode === 'calls' && !!this.controllers.length;
+    this.entries = (mode === 'calls' || mode === 'lineage') && !!this.controllers.length;
     this.selection = undefined;
     this.showOld = false;
     this.wide = false;
     this.focus =
       mode === 'dependencies'
         ? this.s?.nodes.find((n) => n.kind === 'project')
-        : mode === 'calls'
-          ? this.bestFocus()
-          : this.focus;
+        : mode === 'lineage'
+          ? this.focus?.kind === 'method'
+            ? this.focus
+            : this.bestFocus() || this.focus
+          : mode === 'calls'
+            ? this.bestFocus()
+            : this.focus;
     if (this.focus) {
       this.reveal(this.focus);
       this.populate();
@@ -532,12 +538,20 @@ export class App {
   }
   render() {
     const data = this.graphSource;
-    if (!data || !this.focus) {
+    if (!data || !this.focus || this.mode === 'lineage') {
       this.diagram = undefined;
       return;
     }
     const links = edgesFor(data, this.mode, this.showTests);
     this.diagram = layout(data.nodes, links, this.focus, this.wide, innerWidth < 560);
+  }
+  openLineage(v: Vertex, old = false) {
+    this.mode = 'lineage';
+    this.go(v, old);
+  }
+  openCall(v: Vertex) {
+    this.mode = 'calls';
+    this.go(v, this.showOld);
   }
   go(v: Vertex, old = false, remember = true) {
     if (remember && this.focus && !this.showOld && this.focus.id !== v.id) this.backStack.push(this.focus);
@@ -547,11 +561,14 @@ export class App {
     this.selection = undefined;
     this.wide = false;
     if (v.kind === 'test') this.showTests = true;
-    this.mode = ['method', 'test'].includes(v.kind)
-      ? 'calls'
-      : v.kind === 'package' || (v.kind === 'project' && this.mode === 'dependencies')
-        ? 'dependencies'
-        : 'structure';
+    this.mode =
+      this.mode === 'lineage' && v.kind === 'method'
+        ? 'lineage'
+        : ['method', 'test'].includes(v.kind)
+          ? 'calls'
+          : v.kind === 'package' || (v.kind === 'project' && this.mode === 'dependencies')
+            ? 'dependencies'
+            : 'structure';
     if (!old) {
       this.reveal(v);
       this.populate();

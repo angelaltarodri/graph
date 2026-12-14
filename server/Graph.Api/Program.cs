@@ -63,6 +63,8 @@ app.MapGet("/api/{repo}/source", (string repo, string snapshot, string id, ScanS
     scans.Source(db.Find(repo), snapshot, id));
 app.MapGet("/api/{repo}/guards", (string repo, string snapshot, string id, ScanService scans, Catalog db) =>
     scans.Guards(db.Find(repo), snapshot, id));
+app.MapGet("/api/{repo}/lineage", (string repo, string snapshot, ScanService scans, Catalog db) =>
+    DatabaseLineage.Resolve(scans.Require(db.Find(repo), snapshot).Graph.Store));
 app.MapPost("/api/{repo}/notes", (string repo, Note note, Catalog db) =>
 {
     db.Annotate(db.Find(repo).Id, note);

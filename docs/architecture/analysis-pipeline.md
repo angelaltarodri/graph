@@ -4,7 +4,7 @@ See [implementation and snapshot lifecycle](../technical-guide.md#snapshot-lifec
 
 1. Select a registered repository and revision. Apply the profile to source candidates before reading or storing their contents.
 2. Read project configuration, available restore metadata and source text. Use the source fingerprint for matching evidence and a separate snapshot key for analysis reuse.
-3. Resolve declarations, method calls, test methods and dependencies. Do not invent a destination when static binding fails.
+3. Resolve declarations, method calls, test methods and dependencies. Collect [EF Core mapping and access evidence](graph-model.md#database-evidence). Do not invent a destination when static binding fails.
 4. Persist a versioned graph. Merge notes and report metadata for display. The browser renders a focused neighborhood, with details available for individual calls.
 
 The static graph cannot establish actual execution order or frequency. A matching request and handler can support an inferred connection while runtime registration remains unknown. See [framework dispatch](../work/GRAPH-005.md).
@@ -19,4 +19,6 @@ During reuse, the compiler replaces changed syntax trees and updates project ref
 
 The request matcher checks the declared MediatR send method and the static type of its first argument. It looks up the implementation of the corresponding handler interface. The map distinguishes one candidate from multiple candidates. It does not evaluate the container. The guard reader parses only the selected snapshot file on demand, matches the declaration by line and content hash and skips nested functions.
 
-See [incremental tests](../../server/Graph.Tests/IncrementalTests.cs) and [the comparison study](../experiments/EXP-003.md).
+Unchanged files also retain database observations keyed by method. The API resolves these observations against the complete set of mappings in the requested snapshot. A mapping edit can change which table appears for an unchanged query.
+
+See [incremental tests](../../server/Graph.Tests/IncrementalTests.cs), [the comparison study](../experiments/EXP-003.md) and [lineage validation](../experiments/EXP-004.md).

@@ -158,7 +158,8 @@ try {
     assert.equal(next.metrics.scanKind, 'incremental');
     console.error('Analysis', next.metrics.analysisMs, 'ms, reused', next.metrics.reusedFiles);
     results.samples.push({ elapsedMs, server: next.metrics });
-    digests.push(digest(next));
+    const lineage = await api(id + '/lineage?snapshot=' + next.id);
+    digests.push([...digest(next), checksum(lineage)]);
     previous = next;
     await cdp.detach();
   }
@@ -176,7 +177,9 @@ try {
     const clean = await api('repos', { path: folder, workspace: space.id });
     const rebuilt = await api(clean.id + '/view?rev=local');
     assert.equal(rebuilt.metrics.scanKind, 'full');
-    assert.deepEqual(digest(rebuilt), digests[i]);
+    const freshLineage = await api(clean.id + '/lineage?snapshot=' + rebuilt.id);
+    assert.deepEqual([...digest(rebuilt), checksum(freshLineage)], digests[i]);
+    results.samples[i].lineageMatched = true;
     results.samples[i].identicalToRebuild = true;
     console.error('Full scan matched sample', i + 1);
   }

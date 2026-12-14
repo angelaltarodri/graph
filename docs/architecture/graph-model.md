@@ -7,3 +7,9 @@
 - A test definition represents a method. A run can carry multiple case outcomes. A test calling a method is evidence of an invocation, not of the business rule asserted. Only matching source fingerprints can produce a current pass.
 - A missing edge expresses a limit of the observations. Framework dispatch, runtime ordering and read/write guarantees require their own evidence. MediatR edges preserve the send line, distinguish a single candidate from competing matches, and never claim observed execution.
 - A note is a local overlay. It can change the label in the UI without changing the source or compiler identity.
+
+## Database evidence
+
+The snapshot stores [mapping and access observations](../../server/Graph.Core/Analysis/DatabaseLineage.cs) by owning method, source line and entity identity. The identity combines the declaring assembly name with the qualified CLR type. Each entity must have one distinct explicit table name to enter the projection. Two types can map to the same physical table. Counts describe mapped entities, and each has its own evidence.
+
+Read sites, direct mutations, inferred changes to related or tracked objects and save calls are independent observations. Enclosing conditions describe source context. A save call alone establishes neither a transaction boundary nor a successful write. A foreign key requires explicit model configuration and mapped endpoints. Sharing a call path adds no schema relationship.

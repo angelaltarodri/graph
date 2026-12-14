@@ -15,6 +15,7 @@
 | Roslyn | [GraphAnalyzer.cs](../server/Graph.Core/Analysis/GraphAnalyzer.cs) | Declaration and invocation resolution |
 | Incremental updates | [AnalysisSession.cs](../server/Graph.Core/Analysis/AnalysisSession.cs) | Change classification, compilation reuse and invalidation |
 | Request flow | [FrameworkEvidence.cs](../server/Graph.Core/Analysis/FrameworkEvidence.cs) and [GuardReader.cs](../server/Graph.Core/Analysis/GuardReader.cs) | Controller attributes, inferred dispatch and source-backed branch checks |
+| Database lineage | [DatabaseLineage.cs](../server/Graph.Core/Analysis/DatabaseLineage.cs), [projection](../client/src/lineage-model.ts) and [view](../client/src/lineage.ts) | Explicit EF Core mappings, foreign keys, access sites, local conditions and save calls |
 | Project metadata | [ProjectReader.cs](../server/Graph.Core/Analysis/ProjectReader.cs) and [PackageMetadata.cs](../server/Graph.Core/Analysis/PackageMetadata.cs) | Project references and optional NuGet compile assets |
 | Test analysis | [TestDiscovery.cs](../server/Graph.Core/Testing/TestDiscovery.cs) and [TrxReader.cs](../server/Graph.Core/Testing/TrxReader.cs) | Test labels, assertion patterns and evidence |
 
@@ -26,6 +27,12 @@
 4. The analyzer builds a compilation per project, using in-memory project references. It assigns physical files to the nearest project directory, handles a subset of unconditional `Compile Include` and `Remove` items and recognizes SDK `InternalsVisibleTo` declarations. A linked source can contribute to several compilations while keeping one physical file node. Package metadata reads the first restore target in an existing local `obj/project.assets.json` and available compile assemblies from the NuGet cache. Binding can use dependencies inherited through project references. The package nodes represent direct references. Historical analysis can have incomplete package evidence when local metadata differs from that revision.
 5. A snapshot stores source text and graph data together in a compressed SQLite record. The UI receives graph metadata first and requests source by repository, snapshot and node ID. Notes are keyed by repository and node ID. A stored source hash signals possible annotation drift. A changed identity can leave the old note attached only to historical nodes.
 6. The client projects a bounded neighborhood, with the full set of recorded connections in details. Comparisons use stable IDs, text hashes, paths and sorted outgoing relationship targets. Structure edges are derived from node parents.
+
+## Database lineage
+
+During method analysis, `StoreReader` inspects typed EF Core receivers, including `DbSet<T>`, `Set<T>()`, context calls and entity configuration builders. It recognizes constant table names with optional schemas, selected fluent relationships, query chains, simple navigation projections and writes. Inference for assignments to tracked or added entities is local to a method. It skips explicit no-tracking chains for tracked updates. It cannot evaluate global tracking options, follow arbitrary aliases or establish which entity state reaches a save.
+
+The API resolves [stored observations](architecture/graph-model.md#database-evidence) on demand via `GET /api/{repo}/lineage?snapshot={id}`. The response contains `tables`, `accesses`, `keys`, `saves` and `unmapped`. The initial map response stays independent of this payload. The client groups evidence by operation or by mapped entity and uses the same snapshot for source navigation. The [walkthrough](user-guide.md#explore-database-lineage) explains the controls and [EXP-004](experiments/EXP-004.md) records the checks. No application database connection is required.
 
 ## Test evidence
 
@@ -54,7 +61,7 @@ node client/tests/browser.mjs
 node client/tests/workflow.mjs
 ```
 
-The first script expects the self-analysis and passing Graph reports. It verifies wheel gestures, source navigation and layout modes, then captures screenshots in the system temporary directory. The second creates a temporary Git fixture with two branches, starts another API on port 5197 with an isolated catalog, and checks endpoint navigation, handler inference, guard evidence, comparison, source navigation, TRX import, change detection, notes, profile persistence and exclusions. It removes its own temporary fixture on exit. See the [experiment protocol](experiments/README.md) for timings, sampling limits and the distinction between server and browser measurements.
+The first script expects the self-analysis and passing Graph reports. It verifies wheel gestures, source navigation and layout modes, then captures screenshots in the system temporary directory. The second creates a temporary Git fixture with two branches, starts another API on port 5197 with an isolated catalog, and checks endpoint navigation, handler inference, guard evidence, database lineage, comparison, source navigation, TRX import, change detection, notes, profile persistence and exclusions. It removes its own temporary fixture on exit. See the [experiment protocol](experiments/README.md) for timings, sampling limits and the distinction between server and browser measurements.
 
 ## Extending the MVP
 

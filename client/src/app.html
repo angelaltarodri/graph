@@ -159,7 +159,8 @@
         </button>
       }
       <button class="foot" title="Analysis details" (click)="dialog('info')">
-        <lucide-icon name="database" [size]="15" />{{ count('project') }} projects · {{ count('method') }}
+        <lucide-icon name="database" [size]="15" />{{ count('project') }}
+        {{ count('project') === 1 ? 'project' : 'projects' }} · {{ count('method') }}
         methods
         <lucide-icon name="info" [size]="14" />
       </button>
@@ -193,21 +194,41 @@
         <i class="divider"></i>
         <label class="select mode">
           <lucide-icon
-            [name]="mode === 'calls' ? 'waypoints' : mode === 'structure' ? 'list-tree' : 'boxes'"
+            [name]="
+              mode === 'lineage'
+                ? 'database'
+                : mode === 'calls'
+                  ? 'waypoints'
+                  : mode === 'structure'
+                    ? 'list-tree'
+                    : 'boxes'
+            "
             [size]="17"
           />
           <span>{{
-            mode === 'calls' ? 'Call graph' : mode === 'structure' ? 'Structure' : 'Dependencies'
+            mode === 'lineage'
+              ? 'Database lineage'
+              : mode === 'calls'
+                ? 'Call graph'
+                : mode === 'structure'
+                  ? 'Structure'
+                  : 'Dependencies'
           }}</span
           ><lucide-icon name="chevron-down" [size]="14" />
           <select aria-label="Graph view" [ngModel]="mode" (ngModelChange)="setMode($event)">
             <option value="calls">Call graph</option>
+            <option value="lineage">Database lineage</option>
             <option value="structure">Structure</option>
             <option value="dependencies">Dependencies</option>
           </select>
         </label>
         <div class="spacer"></div>
-        @if (mode !== 'dependencies') {
+        @if (mode === 'calls' && focus?.kind === 'method') {
+          <button class="lineage-shortcut" title="Database lineage" (click)="openLineage(focus!, showOld)">
+            <lucide-icon name="database" [size]="15" /><span>Database lineage</span>
+          </button>
+        }
+        @if (mode !== 'dependencies' && mode !== 'lineage') {
           <button
             class="switch"
             role="switch"
@@ -246,7 +267,15 @@
             }
           </div>
         } @else if (page === 'map') {
-          @if (focus && diagram) {
+          @if (mode === 'lineage' && focus && graphSource && repo) {
+            <graph-lineage
+              [snapshot]="graphSource"
+              [repo]="repo.id"
+              [focus]="focus"
+              (openSource)="source($event.node, graphSource, $event.line)"
+              (openMethod)="openCall($event)"
+            />
+          } @else if (focus && diagram) {
             <div class="crumb">
               @if (canBack) {
                 <button title="Back" class="icon" (click)="back()">
@@ -418,7 +447,7 @@
               <div class="route">{{ v.endpoint }}</div>
             }
             @if (v.handles) {
-              <div class="route inferred">Handles {{ v.handles.split('.').at(-1) }}</div>
+              <div class="route inferred">Handles {{ v.handles.split('.').at(-1)?.split(':')?.at(-1) }}</div>
             }
           }
           <p class="muted filepath">
@@ -437,6 +466,14 @@
               </button>
             }
           </div>
+          @if (v.kind === 'method') {
+            <button class="outline lineage-inspect" (click)="openLineage(v, selectionVersion === base)">
+              <lucide-icon name="database" [size]="15" />Database lineage<lucide-icon
+                name="arrow-right"
+                [size]="14"
+              />
+            </button>
+          }
           @if (page === 'diff' && changes.get(v.id) === 'modified' && base) {
             <button class="outline" (click)="previousSource(v)">View previous source</button>
           }
@@ -769,8 +806,9 @@
           <p class="filepath">{{ repo?.root }}</p>
           <p>{{ s?.at | date: 'dd/MM/yy HH:mm:ss' }} · {{ s?.fingerprint?.slice(0, 8) }}</p>
           <p>
-            {{ count('project') }} projects · {{ count('file') }} files · {{ count('type') }} types ·
-            {{ count('method') }} methods · {{ count('test') }} tests · {{ count('package') }} packages
+            {{ count('project') }} {{ count('project') === 1 ? 'project' : 'projects' }} ·
+            {{ count('file') }} files · {{ count('type') }} types · {{ count('method') }} methods ·
+            {{ count('test') }} tests · {{ count('package') }} packages
           </p>
           @if (s) {
             <h3>
@@ -814,23 +852,34 @@
         }
         @case ('shortcuts') {
           <h2>Reading the graph</h2>
-          <p>
-            The dark node is in focus. Solid arrows show connections and dashed green arrows link tests to
-            methods.
-          </p>
-          <p>
-            Select a node to inspect its source and connections. Click an arrow label to see the source line
-            behind it.
-          </p>
-          <p>
-            Scroll to pan. Hold Shift to move horizontally or ⌘ / Ctrl to zoom at the pointer. Drag the canvas
-            to pan. Press ⌘ K or Ctrl K to search.
-          </p>
-          <p>
-            Read incoming connections on the left and outgoing connections on the right. Purple dashed lines
-            show inferred request dispatch. Expand to follow more branches. Click a line number in the
-            inspector to check the source.
-          </p>
+          @if (mode === 'lineage') {
+            <p>
+              Choose an operation in the sidebar or browse tables. Select a card to filter evidence. Line
+              numbers open the saved source. Foreign keys are shown separately from access sites.
+            </p>
+            <p>
+              Related inserts and tracked edits are inferred. Reading this graph does not execute queries or
+              establish that changes were committed.
+            </p>
+          } @else {
+            <p>
+              The dark node is in focus. Solid arrows show connections and dashed green arrows link tests to
+              methods.
+            </p>
+            <p>
+              Select a node to inspect its source and connections. Click an arrow label to see the source line
+              behind it.
+            </p>
+            <p>
+              Scroll to pan. Hold Shift to move horizontally or ⌘ / Ctrl to zoom at the pointer. Drag the
+              canvas to pan. Press ⌘ K or Ctrl K to search.
+            </p>
+            <p>
+              Read incoming connections on the left and outgoing connections on the right. Purple dashed lines
+              show inferred request dispatch. Expand to follow more branches. Click a line number in the
+              inspector to check the source.
+            </p>
+          }
         }
       }
       @if (error) {

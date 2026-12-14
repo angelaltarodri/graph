@@ -26,6 +26,7 @@ public class IncrementalTests
         Assert.Equal(complete.Links.ToArray(), updated.Links.ToArray());
         Assert.Equal(complete.Warnings.ToArray(), updated.Warnings.ToArray());
         Assert.Equal(complete.Dispatches.ToArray(), updated.Dispatches.ToArray());
+        Assert.Equal(complete.Store.ToArray(), updated.Store.ToArray());
         Assert.Equal(incremental, session.ReusedFiles > 0);
         return updated;
     }

@@ -117,7 +117,7 @@ export const statuses: Record<string, string> = {
 };
 export const changes: Record<string, string> = { added: 'Added', removed: 'Removed', modified: 'Modified' };
 export type Change = keyof typeof changes;
-export type Mode = 'calls' | 'dependencies' | 'structure';
+export type Mode = 'calls' | 'dependencies' | 'structure' | 'lineage';
 export interface Point {
   x: number;
   y: number;
@@ -345,7 +345,7 @@ export function label(v: Vertex) {
   if (v.endpoint) return words(v.name);
   if (v.handles && v.name === 'Handle') {
     const request = v.handles
-      .split('.')
+      .split(/[.:]/)
       .at(-1)!
       .replace(/(Command|Query|Request)$/, '');
     if (request && !request.includes('<')) return words(request);

@@ -1,0 +1,280 @@
+<section #scroll class="scroll" (keydown.escape)="picker = false" aria-label="Database lineage">
+  @if (busy) {
+    <div class="empty"><lucide-icon name="refresh-cw" class="spin" />Loading database lineage…</div>
+  } @else if (error) {
+    <div class="empty">{{ error }}<button class="outline" (click)="load()">Retry</button></div>
+  } @else if (data && scope) {
+    <header class="line-head">
+      <div>
+        <h1>Database lineage</h1>
+        <p>Static EF Core evidence · {{ data.tables.length }} mapped entities</p>
+      </div>
+      @if (data.tables.length) {
+        <div class="picker-wrap">
+          <button class="outline" (click)="togglePicker()" [attr.aria-expanded]="picker">
+            <lucide-icon name="database" [size]="15" />Browse tables<lucide-icon
+              name="chevron-down"
+              [size]="14"
+            />
+          </button>
+          @if (picker) {
+            <button class="dismiss" aria-label="Close table browser" (click)="picker = false"></button>
+            <div class="table-picker">
+              <label class="search"
+                ><lucide-icon name="search" [size]="15" /><input
+                  [(ngModel)]="query"
+                  (ngModelChange)="findTables()"
+                  placeholder="Search tables or entities"
+                  aria-label="Search tables or entities"
+              /></label>
+              <div class="choices">
+                @for (t of choices; track t.id) {
+                  <button (click)="choose(t)">
+                    <lucide-icon name="database" [size]="15" /><span
+                      >{{ t.name }}<small>{{ t.entity }}</small></span
+                    >
+                  </button>
+                } @empty {
+                  <p>No matching tables.</p>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      }
+    </header>
+    @if (!data.tables.length) {
+      <div class="empty">
+        <lucide-icon name="database" [size]="32" />
+        <h2>No explicit EF Core tables in this snapshot</h2>
+        <p>
+          Choose a repository with ToTable mappings. For older snapshots, open the working directory or a Git
+          revision to analyze it again.
+        </p>
+      </div>
+    } @else {
+      <div class="toolbar">
+        @if (selected) {
+          <button class="return" (click)="choose()">
+            <lucide-icon name="arrow-left" [size]="14" />Back to {{ label(focus) }}
+          </button>
+        } @else {
+          <label
+            ><input type="checkbox" [(ngModel)]="follow" (change)="choose()" />Follow calls and inferred
+            dispatch</label
+          >
+        }
+        @if (selected) {
+          <label
+            ><input type="checkbox" [(ngModel)]="includeTests" (change)="choose(selected)" /> Include test
+            methods</label
+          >
+        }
+        <small>{{
+          selected ? 'Direct access sites' : follow ? 'Up to 4 hops' : 'Selected method only'
+        }}</small>
+      </div>
+      <section class="flow" aria-label="Read and write relationships">
+        @for (lane of lanes; track lane.title; let left = $first) {
+          <div class="lane" [class.writes]="lane.write" [class.right]="!left">
+            <h3>
+              {{ lane.title }} <span>{{ lane.groups.length }}</span>
+            </h3>
+            <div class="stack">
+              @for (group of lane.groups.slice(0, lane.limit); track group.id) {
+                <button
+                  class="data-card"
+                  [class.picked]="active === group"
+                  (click)="select(group)"
+                  [attr.aria-pressed]="active === group"
+                >
+                  <lucide-icon [name]="selected ? 'square-function' : 'database'" [size]="16" />
+                  <span>
+                    <b>{{ selected ? name(group.id) : tableName(group.id) }}</b>
+                    @if (selected) {
+                      <small
+                        >{{ nodes.get(group.id)?.kind === 'test' ? 'Test · ' : ''
+                        }}{{ nodes.get(group.id)?.detail }}</small
+                      >
+                    }
+                    <small
+                      >{{ group.operations }}
+                      @if (group.conditional) {
+                        · Conditional
+                      }
+                      @if (group.items.length > 1) {
+                        · {{ group.items.length }} sites
+                      }
+                    </small>
+                  </span>
+                </button>
+              } @empty {
+                <div class="none">No {{ lane.title.toLowerCase() }} detected</div>
+              }
+            </div>
+            @if (lane.groups.length > lane.limit) {
+              <button class="more" (click)="lane.limit+=12">
+                Show more · {{ lane.groups.length - lane.limit }} left
+              </button>
+            }
+          </div>
+        }
+        <div class="hub">
+          @if (selected) {
+            <div class="hub-card">
+              <div><lucide-icon name="database" [size]="16" />Table</div>
+              <strong>{{ selected.name }}</strong>
+              <small>{{ selected.entity }}</small>
+              <button (click)="source(selected)">
+                View mapping · L{{ selected.line }} <lucide-icon name="file-code-2" [size]="14" />
+              </button>
+            </div>
+          } @else {
+            <div class="hub-card">
+              <div>
+                <lucide-icon name="workflow" [size]="16" />{{ focus.endpoint ? 'Endpoint' : 'Operation' }}
+              </div>
+              <strong>{{ label(focus) }}</strong>
+              <small>{{ context(focus) }}</small>
+              <button (click)="method(focus.id)">
+                Call graph <lucide-icon name="arrow-right" [size]="14" />
+              </button>
+            </div>
+            @if (scope.saves.length) {
+              <div class="saves">
+                <h3>Save calls · {{ scope.saves.length }}</h3>
+                @for (save of scope.saves; track $index) {
+                  <button
+                    [title]="name(save.owner) + ' · ' + (save.condition || save.via)"
+                    (click)="source(save)"
+                  >
+                    {{ save.via }} <b>L{{ save.line }}</b>
+                  </button>
+                }
+              </div>
+            }
+          }
+        </div>
+      </section>
+      <div class="tip">
+        <lucide-icon name="info" [size]="14" />{{
+          selected
+            ? 'Select a method to inspect its access sites.'
+            : 'Select a table for source evidence. Writes are possible effects. Save calls do not prove a commit.'
+        }}
+      </div>
+      <section class="proof" #proof>
+        <div class="tabs">
+          <button [class.on]="!showKeys" (click)="showKeys = false">
+            Evidence <span>{{ active?.items?.length ?? scope.all.length }}</span>
+          </button>
+          <button [class.on]="showKeys" (click)="showKeys = true">
+            Foreign keys <span>{{ scope.keys.length }}</span>
+          </button>
+          <div class="spacer"></div>
+          @if (!showKeys && active) {
+            <button class="clear" (click)="resetRows()">Show all <lucide-icon name="x" [size]="13" /></button>
+          }
+        </div>
+        @if (showKeys) {
+          <p>
+            {{
+              selected
+                ? 'Declared links to and from this table.'
+                : 'Declared links among the tables in this operation.'
+            }}
+            Shared use alone does not imply a foreign key.
+          </p>
+          @for (k of scope.keys.slice(0, keyLimit); track $index) {
+            <div class="fk">
+              <button (click)="choose(tables.get(k.child))">
+                {{ tableName(k.child) }}<small>{{ k.property }}</small>
+              </button>
+              <lucide-icon name="arrow-right" [size]="16" />
+              <button (click)="choose(tables.get(k.parent))">{{ tableName(k.parent) }}</button>
+              <button class="line" (click)="source(k)">L{{ k.line }}</button>
+            </div>
+          } @empty {
+            <p>No explicit foreign keys found for this selection.</p>
+          }
+          @if (scope.keys.length > keyLimit) {
+            <button class="more" (click)="keyLimit+=20">Show more keys</button>
+          }
+        } @else {
+          @if (active) {
+            <div class="selected">
+              <b>{{ selected ? name(active.id) : tableName(active.id) }}</b>
+              @if (selected) {
+                <button class="outline" (click)="method(active.id)">
+                  Call graph <lucide-icon name="arrow-right" [size]="14" />
+                </button>
+              } @else {
+                <button class="outline" (click)="choose(tables.get(active.id))">
+                  Explore table <lucide-icon name="arrow-right" [size]="14" />
+                </button>
+              }
+            </div>
+          }
+          @if (scope.all.length) {
+            <label class="search"
+              ><lucide-icon name="search" [size]="15" /><input
+                aria-label="Filter evidence"
+                placeholder="Filter by table, operation or condition"
+                [(ngModel)]="filter"
+                (ngModelChange)="findRows()"
+            /></label>
+          }
+          @for (row of rows.slice(0, rowLimit); track $index) {
+            <article>
+              <span class="action" [class.write]="row.kind !== 'read'">{{ labels[row.kind] }}</span>
+              <div>
+                <button class="table-link" (click)="choose(tables.get(row.table))">
+                  {{ tableName(row.table) }}
+                </button>
+                <div class="via">{{ row.via }}</div>
+                @if (row.condition) {
+                  <div class="condition"><b>When</b> {{ row.condition }}</div>
+                }
+                <div class="path">
+                  @for (hop of scope.routes.get(row.owner); track $index) {
+                    <button
+                      [title]="'View call · L' + hop.line"
+                      (click)="source({ owner: hop.from, line: hop.line })"
+                    >
+                      {{ name(hop.from) }}
+                    </button>
+                    @if (hop.kind === 'dispatch') {
+                      <span class="inferred">inferred</span>
+                    }
+                    <lucide-icon name="arrow-right" [size]="12" />
+                  }
+                  <button (click)="method(row.owner)" [title]="nodes.get(row.owner)?.qualified">
+                    {{ name(row.owner) }}
+                  </button>
+                </div>
+              </div>
+              <button class="line" [title]="nodes.get(row.owner)?.path" (click)="source(row)">
+                <lucide-icon name="file-code-2" [size]="14" /> L{{ row.line }}
+              </button>
+            </article>
+          } @empty {
+            <p>
+              {{
+                filter
+                  ? 'No matching evidence.'
+                  : 'No matching access sites. Select an endpoint, search for a method, or browse mapped tables.'
+              }}
+            </p>
+          }
+          @if (rows.length > rowLimit) {
+            <button class="more" (click)="rowLimit+=25">Show more evidence</button>
+          }
+        }
+      </section>
+      <p class="footnote">
+        {{ data.unmapped }} access sites in this snapshot lack a unique explicit table mapping. Dynamic SQL,
+        triggers and runtime behavior are outside this view.
+      </p>
+    }
+  }
+</section>

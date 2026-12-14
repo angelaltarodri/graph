@@ -36,11 +36,38 @@ try {
     'Endpoints.cs',
     `
     using MediatR;
+    using Microsoft.EntityFrameworkCore;
+    using Microsoft.EntityFrameworkCore.Metadata.Builders;
+    namespace Microsoft.EntityFrameworkCore {
+      public class DbSet<T> : List<T> {}
+      public class DbContext { public int SaveChanges() => 1; }
+    }
+    namespace Microsoft.EntityFrameworkCore.Metadata.Builders {
+      public class EntityTypeBuilder<T> {
+        public void ToTable(string name) {}
+        public EntityTypeBuilder<T> HasOne<P>(Func<T,P> nav) => this;
+        public void HasForeignKey<P>(Func<T,P> key) {}
+      }
+    }
+    class Customer { public int Id {get;set;} }
+    class Invoice { public int Id {get;set;} public Customer Customer {get;set;} public int CustomerId {get;set;} public Delivery Delivery {get;set;} }
+    class Delivery { public Invoice Invoice {get;set;} public int InvoiceId {get;set;} }
+    class Store : DbContext {
+      public DbSet<Customer> Customers {get;} = new();
+      public DbSet<Invoice> Invoices {get;} = new();
+      public void Configure(EntityTypeBuilder<Invoice> invoices, EntityTypeBuilder<Customer> customers, EntityTypeBuilder<Delivery> deliveries) {
+        customers.ToTable("customers");
+        invoices.ToTable("invoices");
+        deliveries.ToTable("deliveries");
+        invoices.HasOne(i=>i.Customer).HasForeignKey(i=>i.CustomerId);
+        deliveries.HasOne(d=>d.Invoice).HasForeignKey(d=>d.InvoiceId);
+      }
+    }
     namespace MediatR {
       public interface ISender { void Send(object message); }
       public interface IRequestHandler<T> { void Handle(T value); }
     }
-    class SubmitOrderCommand {}
+    class SubmitOrderCommand { public bool Ship {get;set;} }
     [Route("api/[controller]")]
     class OrdersController {
       [HttpPost] public void Add(ISender bus) => bus.Send(new SubmitOrderCommand());
@@ -49,6 +76,12 @@ try {
       public void Handle(SubmitOrderCommand order) {
         if (order == null) throw new ArgumentException();
         new Order().Amount();
+        var store = new Store();
+        var customer = store.Customers.First();
+        var invoice = new Invoice { CustomerId = customer.Id };
+        if (order.Ship) invoice.Delivery = new Delivery();
+        store.Invoices.Add(invoice);
+        store.SaveChanges();
       }
     }
   `,
@@ -114,6 +147,27 @@ try {
   assert.match(await page.locator('.sourcecode .hl').innerText(), /order == null/);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
+  await page.locator('.lineage-shortcut').click();
+  await page.locator('.flow').waitFor();
+  assert.deepEqual(await page.locator('.writes .data-card b').allTextContents(), ['invoices', 'deliveries']);
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: join(tmpdir(), 'graph-lineage.png') });
+  await page.locator('.writes .data-card').filter({ hasText: 'deliveries' }).click();
+  await page.locator('article .condition').filter({ hasText: 'order.Ship' }).waitFor();
+  await page.locator('article .line').click();
+  assert.match(await page.locator('.sourcecode .hl').innerText(), /new Delivery/);
+  await page.keyboard.press('Escape');
+  await click('Explore table');
+  await page.locator('.fk').filter({ hasText: 'InvoiceId' }).waitFor();
+  await page.locator('.fk .line').click();
+  assert.match(await page.locator('.sourcecode .hl').innerText(), /HasForeignKey/);
+  await page.keyboard.press('Escape');
+  await click('Browse tables');
+  await page.getByLabel('Search tables or entities').fill('invoices');
+  await page.locator('.choices button').first().click();
+  assert.equal(await page.locator('.fk').count(), 2);
+  await page.locator('.return').click();
+  await page.locator('.hub-card button').click();
   await click('Files');
   await page.locator('.tree-row').first().waitFor();
   await tab(2);

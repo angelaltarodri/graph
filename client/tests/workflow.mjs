@@ -1,0 +1,133 @@
+import { chromium } from 'playwright-core';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { resolve, join } from 'node:path';
+import { strict as assert } from 'node:assert';
+
+const root = mkdtempSync(join(tmpdir(), 'graph-check-'));
+const project = join(root, 'Demo repo');
+const chrome = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const port = process.env.GRAPH_TEST_PORT || '5197';
+const url = 'http://127.0.0.1:' + port;
+const env = {
+  ...process.env,
+  GRAPH_DATA: join(root, 'db'),
+  GRAPH_PORT: port,
+  GIT_CONFIG_GLOBAL: '/dev/null',
+  GIT_CONFIG_NOSYSTEM: '1',
+};
+const git = (...args) =>
+  execFileSync('git', ['-c', 'user.name=Graph Tests', '-c', 'user.email=graph@example.invalid', ...args], {
+    cwd: project,
+    env,
+    encoding: 'utf8',
+  });
+const write = (name, text) => writeFileSync(join(project, name), text);
+let browser, server;
+try {
+  mkdirSync(project);
+  git('init', '-q', '-b', 'main');
+  write('Demo.csproj', '<Project Sdk="Microsoft.NET.Sdk"/>');
+  write('A sample.cs', 'class Order { public int Previous() => 1; public int Amount() => 42; }');
+  git('add', '.');
+  git('commit', '-qm', 'Base');
+  git('switch', '-q', '-c', 'feature');
+  const update = 'class Order { public int Amount() => 100; public int Total() => Amount(); }';
+  write('A sample.cs', update);
+  write(
+    'Test.cs',
+    'namespace Checks { class OrderTests { [Fact] void RejectDiscount() { new Order().Total(); } } }',
+  );
+  git('add', '.');
+  git('commit', '-qm', 'Updated totals');
+  const report =
+    '<TestRun><TestDefinitions><UnitTest id="t"><TestMethod className="Checks.OrderTests" name="RejectDiscount"/></UnitTest></TestDefinitions><Results><UnitTestResult testId="t" outcome="Passed"/></Results></TestRun>';
+  write('test.trx', report);
+  server = spawn('dotnet', ['bin/Debug/net9.0/Graph.Api.dll'], {
+    env,
+    cwd: resolve(import.meta.dirname, '../../server/Graph.Api'),
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  server.stdout.resume();
+  for (let i = 0; i < 100; i++) {
+    if (server.exitCode !== null) throw new Error('Server closed');
+    if (
+      await fetch(url)
+        .then((res) => res.ok)
+        .catch(() => false)
+    )
+      break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  browser = await chromium.launch({ executablePath: existsSync(chrome) ? chrome : undefined });
+  const page = await browser.newPage({ viewport: { width: 1366, height: 850 } });
+  const errors = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  page.setDefaultTimeout(10000);
+  const text = (word) => page.getByText(word, { exact: true }).first();
+  const click = (word) => text(word).click();
+  const tab = (i) => page.locator('nav button').nth(i).click();
+  await page.goto(url);
+  await page.locator('.central').waitFor();
+  await page.getByTitle('Manage workspaces').click();
+  await click('New');
+  await page.locator('.modal input').fill('Orders');
+  await click('Create workspace');
+  await page.getByPlaceholder('/Users/user/Projects/my-api').fill(project);
+  await click('Add and analyze');
+  await text('Demo repo').waitFor();
+  await page.locator('.card.central').waitFor();
+  await tab(2);
+  await page.getByLabel('Base version').waitFor();
+  await page.getByLabel('Base version').selectOption({ label: 'Branch · main' });
+  await page.locator('.result .removed').first().waitFor();
+  for (const kind of ['added', 'modified', 'removed'])
+    assert.ok(await page.locator('.result .' + kind).count());
+  await page.locator('.result').filter({ hasText: 'Previous' }).click();
+  await click('View source');
+  await page.locator('.sourcecode .hl').waitFor();
+  assert.match(await page.locator('.sourcecode').innerText(), /Previous/);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await tab(1);
+  await click('Import TRX');
+  await page.locator('input[type=file]').setInputFiles(join(project, 'test.trx'));
+  await page.locator('input[type=checkbox]').check();
+  await click('Import results');
+  await page.locator('.result .passed').waitFor();
+  await page.locator('.result').first().click();
+  await page.getByPlaceholder('Custom label').fill('Discount limits');
+  await page.locator('textarea').fill('Check the order total');
+  await click('Save');
+  await text('Note saved').waitFor();
+  await page.keyboard.press('Escape');
+  write('A sample.cs', update.replace('100', '101'));
+  await page.locator('.result .stale').waitFor();
+  await text('Discount limits').waitFor();
+  await page.reload();
+  await page.locator('.card.central').waitFor();
+  await tab(1);
+  await text('Discount limits').waitFor();
+  await page.getByLabel('Code version').selectOption({ label: 'feature' });
+  await page.locator('.result .passed').waitFor();
+  await page.getByLabel('Code version').selectOption({ label: 'main' });
+  await page.getByText('No xUnit, NUnit, or MSTest tests found.').waitFor();
+  assert.equal(git('branch', '--show-current').trim(), 'feature');
+  assert.match(git('diff'), /101/);
+  assert.deepEqual(errors, []);
+  console.log(
+    'Workspace, branch comparison, old source, TRX import, automatic invalidation and annotation persistence passed.',
+  );
+} finally {
+  await browser?.close();
+  if (server && server.exitCode === null) {
+    const end = new Promise((r) => server.once('exit', r));
+    server.kill('SIGTERM');
+    await end;
+  }
+  rmSync(root, { recursive: true, force: true });
+}

@@ -1,0 +1,17 @@
+**/bin/
+**/obj/
+**/TestResults/
+**/node_modules/
+**/.angular/
+client/dist/
+.graph/
+.DS_Store
+*.user
+*.log
+.env
+.env.*
+*.trx
+*.db
+*.db-*
+*.sqlite*
+docs/private/

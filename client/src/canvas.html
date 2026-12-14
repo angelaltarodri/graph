@@ -1,0 +1,177 @@
+<div
+  class="stage"
+  #stage
+  (pointerdown)="start($event)"
+  (pointermove)="move($event)"
+  (pointerup)="drag = undefined"
+  (lostpointercapture)="drag = undefined"
+  (wheel)="wheel($event)"
+  [class.dragging]="drag"
+  [style.background-position]="dx + 'px ' + dy + 'px'"
+>
+  <div
+    class="board"
+    [style.width.px]="diagram.width"
+    [style.height.px]="diagram.height"
+    [style.transform]="transform"
+  >
+    <svg class="edges" [attr.width]="diagram.width" [attr.height]="diagram.height" aria-hidden="true">
+      <defs>
+        <marker
+          id="arrow"
+          viewBox="0 0 10 10"
+          refX="8.2"
+          refY="5"
+          markerWidth="6"
+          markerHeight="6"
+          orient="auto-start-reverse"
+        >
+          <path d="M1 1L9 5L1 9" fill="none" stroke="#91a1b2" stroke-width="1.6" />
+        </marker>
+        <marker
+          id="tests"
+          viewBox="0 0 10 10"
+          refX="8.2"
+          refY="5"
+          markerWidth="6"
+          markerHeight="6"
+          orient="auto-start-reverse"
+        >
+          <path d="M1 1L9 5L1 9" fill="none" stroke="#25a377" stroke-width="1.6" />
+        </marker>
+      </defs>
+      @for (w of diagram.wires; track $index) {
+        <path
+          [attr.d]="w.path"
+          fill="none"
+          [attr.stroke]="w.edge.kind === 'tests' ? '#50b394' : '#9aabba'"
+          stroke-width="1.6"
+          [attr.stroke-dasharray]="w.edge.kind === 'tests' ? '5 5' : null"
+          [attr.marker-end]="w.edge.kind === 'tests' ? 'url(#tests)' : 'url(#arrow)'"
+        />
+        <path
+          [attr.d]="w.path"
+          class="hit"
+          fill="none"
+          stroke="transparent"
+          stroke-width="15"
+          (click)="evidence.emit(w)"
+        />
+      }
+    </svg>
+    @for (w of diagram.wires; track $index) {
+      @if (w.edge.kind === 'tests' || w.from.v.id === focus.id || w.to.v.id === focus.id) {
+        <button
+          class="link"
+          [class.test]="w.edge.kind === 'tests'"
+          [style.left.px]="w.x"
+          [style.top.px]="w.y"
+          (click)="evidence.emit(w)"
+          title="View connection evidence"
+        >
+          {{
+            w.edge.kind === 'tests'
+              ? 'tests'
+              : w.edge.kind === 'uses'
+                ? 'uses'
+                : w.edge.kind === 'depends'
+                  ? 'depends on'
+                  : w.edge.kind === 'contains'
+                    ? 'contains'
+                    : 'calls'
+          }}
+        </button>
+      }
+    }
+    @for (card of diagram.cards; track card.v.id) {
+      @let v = card.v;
+      <div
+        class="card"
+        [class.central]="focus.id === v.id"
+        [class]="'card ' + v.kind + ' ' + (diff.get(v.id) || '')"
+        [style.left.px]="card.x"
+        [style.top.px]="card.y"
+      >
+        <button class="body" (click)="inspect.emit(v)" [title]="name(v) + ' · View details'">
+          <span class="glyph" [class]="v.kind + ' glyph'">
+            <lucide-icon [name]="icons[v.kind]" [size]="20" />
+          </span>
+          <span class="caption"
+            ><strong>{{ name(v) }}</strong
+            ><small>{{ detail(v) }}</small></span
+          >
+          @if (v.kind === 'test') {
+            <span [title]="status.get(v.id) || 'Not run'" [class]="'state-dot ' + status.get(v.id)"></span>
+          }
+          @if (notes.get(v.id)?.text) {
+            <lucide-icon class="note" name="sticky-note" [size]="12" />
+          }
+        </button>
+        @if (v.id !== focus.id) {
+          <button type="button" class="refocus" title="Focus here" (click)="centerNode.emit(v)">
+            <lucide-icon name="crosshair" [size]="15" />
+          </button>
+        }
+        @if (card.extra > 0) {
+          <button
+            class="more"
+            title="Explore connections"
+            (click)="v.id === focus.id ? expand.emit() : centerNode.emit(v)"
+          >
+            +{{ card.extra }}
+          </button>
+        }
+      </div>
+    }
+  </div>
+  <div class="zoom floating">
+    <button title="Zoom out" (click)="scale(0.85)"><lucide-icon name="minus" [size]="17" /></button>
+    <button class="pct" title="Actual size" (click)="scale(1 / zoom)">{{ percent }}%</button>
+    <button title="Zoom in" (click)="scale(1 / 0.85)"><lucide-icon name="plus" [size]="17" /></button>
+    <i></i>
+    <button title="Fit to view" (click)="center()"><lucide-icon name="scan" [size]="17" /></button>
+  </div>
+  @if (diagram.hidden || expanded) {
+    <button class="expand floating" (click)="expand.emit()">
+      <lucide-icon [name]="expanded ? 'list-collapse' : 'unfold-vertical'" [size]="14" />{{
+        expanded ? 'Compact view' : 'Expand graph'
+      }}
+    </button>
+  }
+  <button
+    title="Navigate the graph"
+    class="mini floating"
+    (click)="navigate($event)"
+    [style.width.px]="diagram.width * mapScale + 14"
+    [style.height.px]="diagram.height * mapScale + 14"
+  >
+    <svg
+      [attr.width]="diagram.width * mapScale"
+      [attr.height]="diagram.height * mapScale"
+      [attr.viewBox]="'0 0 ' + diagram.width + ' ' + diagram.height"
+    >
+      @for (w of diagram.wires; track $index) {
+        <path [attr.d]="w.path" fill="none" stroke="#bac7d2" stroke-width="6" />
+      }
+      @for (c of diagram.cards; track c.v.id) {
+        <rect
+          [attr.x]="c.x"
+          [attr.y]="c.y"
+          width="228"
+          height="84"
+          rx="12"
+          [attr.fill]="c.v.id === focus.id ? '#11a18a' : c.v.kind === 'test' ? '#8dd8bd' : '#c8d7e4'"
+        />
+      }
+      <rect
+        [attr.x]="-dx / zoom"
+        [attr.y]="-dy / zoom"
+        [attr.width]="width / zoom"
+        [attr.height]="height / zoom"
+        stroke="#148575"
+        stroke-width="7"
+        fill="#0a967511"
+      />
+    </svg>
+  </button>
+</div>

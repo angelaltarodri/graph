@@ -1,0 +1,38 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+export DOTNET_CLI_TELEMETRY_OPTOUT=1 NG_CLI_ANALYTICS=false
+case "${1:-start}" in
+  start|build)
+    if [ ! -d client/node_modules ]; then npm ci --prefix client --no-audit --no-fund; fi
+    npm run build --prefix client
+    dotnet build Graph.sln -m:1
+    if [ "${1:-start}" = start ]; then exec dotnet run --project server/Graph.Api --no-build; fi
+    ;;
+  test)
+    dotnet build server/Graph.Api -m:1
+    api="$PWD/server/Graph.Api/bin/Debug/net9.0/Graph.Api.dll"
+    cd "${2:-.}"
+    fingerprint=$(dotnet "$api" fingerprint .)
+    name="graph-$(date -u +%Y%m%dT%H%M%S)-$$"
+    folder="$PWD/TestResults"
+    mkdir -p "$folder"
+    status=0
+    dotnet test -m:1 --results-directory "$folder" --logger "trx;LogFilePrefix=$name" || status=$?
+    if [ "$fingerprint" != "$(dotnet "$api" fingerprint .)" ]; then
+      echo "Source changed during the test run. Reports were left unlinked." >&2
+      exit 1
+    fi
+    count=0
+    for file in "$folder"/"$name"*.trx; do
+      [ -f "$file" ] || continue
+      grep -q "<UnitTestResult " "$file" || continue
+      hash=$(node -p "require('crypto').createHash('sha256').update(require('fs').readFileSync(process.argv[1],'utf8').replace(/^\\uFEFF/, '')).digest('hex')" "$file")
+      printf '%s %s\n' "$fingerprint" "$hash" > "$file.sha256"
+      count=$((count+1))
+    done
+    if [ "$count" -eq 0 ]; then echo "No individual TRX results were generated." >&2; exit 1; fi
+    exit "$status"
+    ;;
+  *) echo "Use ./graph [start|build|test [path]]"; exit 1 ;;
+esac

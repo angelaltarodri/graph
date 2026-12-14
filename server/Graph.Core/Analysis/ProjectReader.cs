@@ -1,0 +1,99 @@
+using System.Xml.Linq;
+
+namespace Graph.Core.Analysis;
+
+internal record Project(string Id, string Name, List<string> Sources, List<string> References, bool ImplicitUsings, bool Web);
+
+internal static class ProjectReader
+{
+    public static List<Project> ReadProjects(Dictionary<string, string> files, CodeGraph graph)
+    {
+        var projects = new List<Project>();
+        var versions = files.Where(f => f.Key.EndsWith("Directory.Packages.props")).SelectMany(f =>
+            ParseXml(f.Key, f.Value, graph).Descendants("PackageVersion")).ToLookup(
+                e => (string?)e.Attribute("Include"), e => (string?)e.Attribute("Version"));
+        foreach (var (path, text) in files.Where(f => f.Key.EndsWith(".csproj")).OrderBy(f => f.Key))
+        {
+            var xml = ParseXml(path, text, graph);
+            var web = xml.Root?.Attribute("Sdk")?.Value.Contains(".Web") == true;
+            var project = new Project(path, xml.Descendants("AssemblyName").FirstOrDefault()?.Value
+                ?? Path.GetFileNameWithoutExtension(path), [], [],
+                xml.Descendants("ImplicitUsings").FirstOrDefault()?.Value != "disable", web);
+            projects.Add(project);
+            graph.Nodes.Add(new(path, "project", project.Name, web ? "ASP.NET Core" : ".NET", null, path, 1,
+                text.Split('\n').Length, Hash.Of(text)));
+            foreach (var item in xml.Descendants().Where(x => x.Name.LocalName is "ProjectReference" or "PackageReference"))
+            {
+                if (item.Attribute("Include")?.Value is not string name) continue;
+                int line = ((System.Xml.IXmlLineInfo)item).LineNumber;
+                if (item.Name.LocalName == "ProjectReference")
+                {
+                    var target = ResolveReference(path, name);
+                    if (files.ContainsKey(target))
+                    {
+                        project.References.Add(target);
+                        graph.Links.Add(new(path, target, "depends", line));
+                    }
+                    else graph.Warnings.Add($"Unresolved reference in {path} · {name}");
+                    continue;
+                }
+                string version = (string?)item.Attribute("Version") ?? item.Element("Version")?.Value
+                    ?? versions[name].FirstOrDefault() ?? "Unresolved version";
+                var key = $"pkg:{name}@{version}";
+                if (!graph.Nodes.Any(n => n.Id == key))
+                    graph.Nodes.Add(new(key, "package", name, version, null, path, line, line, Hash.Of(key)));
+                graph.Links.Add(new(path, key, "depends", line));
+            }
+        }
+        foreach (var path in files.Keys.Where(p => p.EndsWith(".cs")).Order())
+        {
+            var parent = projects.Where(p => p.Id != "loose" && path.StartsWith(Folder(p.Id), StringComparison.Ordinal))
+                .MaxBy(p => Folder(p.Id).Length);
+            if (parent == null)
+            {
+                parent = projects.FirstOrDefault(p => p.Id == "loose");
+                if (parent == null)
+                {
+                    parent = new Project("loose", "Loose files", [], [], true, false);
+                    projects.Add(parent);
+                    graph.Nodes.Add(new("loose", "project", parent.Name, "C#", null, "", 0, 0, ""));
+                }
+            }
+            parent.Sources.Add(path);
+        }
+        return projects;
+    }
+
+    public static string FileParent(Project project, string path, CodeGraph graph, HashSet<string> folders)
+    {
+        var relative = Folder(path)[Folder(project.Id).Length..];
+        var parent = project.Id;
+        foreach (var name in relative.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var id = parent + "/" + name;
+            if (folders.Add(id))
+                graph.Nodes.Add(new(id, "folder", name, project.Name, parent, "", 0, 0, Hash.Of(id)));
+            parent = id;
+        }
+        return parent;
+    }
+
+    static string Folder(string path) => path[..(path.LastIndexOf('/') + 1)];
+
+    static string ResolveReference(string from, string to)
+    {
+        var parts = new List<string>();
+        foreach (var part in (Folder(from) + to.Replace('\\', '/')).Split('/'))
+        {
+            if (part == ".." && parts.Count > 0) parts.RemoveAt(parts.Count - 1);
+            else if (part != "." && part != "") parts.Add(part);
+        }
+        return string.Join('/', parts);
+    }
+
+    static XDocument ParseXml(string path, string text, CodeGraph graph)
+    {
+        try { return XDocument.Parse(text, LoadOptions.SetLineInfo); }
+        catch (System.Xml.XmlException) { graph.Warnings.Add($"Invalid XML in {path}"); return new(); }
+    }
+}

@@ -1,0 +1,27 @@
+# Graph
+
+Explore a C# codebase, follow a method back to its tests, and compare changes before committing. Graph runs on your machine. The initial workspace points at this checkout.
+
+![Graph inspecting the analyzer that built this map](docs/images/map.png)
+
+## First run
+
+Use Bash with .NET SDK 9, Node.js 22.16 and npm. From the project root, run the following commands.
+
+```bash
+./graph test
+./graph start
+```
+
+Open [Graph on this computer](http://127.0.0.1:5178). Select **Analyze**, follow **Tested by** to **Links calls across Graph projects**, and choose **View source** to inspect the actual assertions. The Tests tab includes the results of the first command.
+
+## Manuals
+
+| Guide | Use it to |
+| --- | --- |
+| [Installation](docs/installation.md) | Set up, start, stop, and troubleshoot Graph |
+| [User guide](docs/user-guide.md) | Explore Graph, add repositories, import tests, and compare branches |
+| [Reading the map](docs/reading-the-map.md) | Interpret connections, test evidence, and change markers |
+| [Technical guide](docs/technical-guide.md) | Understand the analyzer, data model, and automated checks |
+
+The MVP analyzes one local C# repository at a time. Workspaces group multiple repositories. Versioned source, annotations, and imported results live under `.graph/`. Treat this directory as a private copy of your analyzed projects.

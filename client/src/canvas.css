@@ -1,0 +1,244 @@
+:host {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background-color: #f8fafb;
+  background-image: radial-gradient(#d9e0e6 0.86px, transparent 1px);
+  background-size: 18px 18px;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.dragging {
+  cursor: grabbing;
+}
+.board,
+.edges {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.card,
+.link,
+.hit {
+  pointer-events: auto;
+}
+.hit {
+  cursor: pointer;
+  pointer-events: stroke;
+}
+.card {
+  color: #243443;
+  position: absolute;
+  width: 228px;
+  height: 84px;
+  border-radius: 12px;
+  border: 1px solid #d4dce4;
+  box-shadow:
+    0 2px 4px #27314d0b,
+    0 5px 12px #27314d06;
+  background: white;
+  transition:
+    box-shadow 0.14s,
+    border-color 0.14s;
+}
+.card:hover {
+  border-color: #8ba9b5;
+  box-shadow: 0 4px 12px #1c324a17;
+}
+.card.central {
+  background: #103f40;
+  border-color: #0d7067;
+  box-shadow:
+    0 0 0 4px #15ae951e,
+    0 6px 14px #0b494428;
+  color: #fff;
+}
+.card.test:not(.central) {
+  border-color: #bddfd4;
+}
+.body {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  gap: 11px;
+  padding: 11px 13px;
+  align-items: center;
+  text-align: left;
+  border-radius: inherit;
+}
+.body:hover {
+  background: transparent;
+}
+.glyph {
+  width: 35px;
+  height: 35px;
+  border-radius: 9px;
+}
+.central .glyph {
+  background: #ffffff1c;
+  color: #86ebd6;
+}
+.caption {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+strong {
+  font-weight: 625;
+  font-size: 14px;
+  letter-spacing: -0.34px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.test strong {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  font-size: 12.5px;
+  line-height: 16px;
+  padding-right: 5px;
+}
+small {
+  font-size: 11.5px;
+  color: #728094;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.central small {
+  color: #b4d5d4;
+}
+.state-dot,
+.note {
+  position: absolute;
+  right: 9px;
+  top: 9px;
+}
+.note {
+  top: auto;
+  bottom: 8px;
+}
+.link {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  background: #f8fafb;
+  padding: 2px 6px;
+  color: #718196;
+  font-size: 11.5px;
+  border-radius: 4px;
+}
+.link.test {
+  color: #178866;
+}
+.link:hover {
+  color: #096e60;
+  background: #def5ed;
+}
+.refocus,
+.more {
+  position: absolute;
+  border: 1px solid #d9e1e7;
+  background: white;
+  border-radius: 6px;
+  box-shadow: 0 1px 4px #0927460e;
+  justify-content: center;
+}
+.refocus {
+  display: flex;
+  right: -7px;
+  top: -10px;
+  height: 27px;
+  width: 27px;
+  opacity: 0;
+}
+.card:hover .refocus,
+.refocus:focus-visible {
+  opacity: 1;
+}
+.more {
+  font-size: 11px;
+  bottom: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 7px;
+  color: #617489;
+  font-weight: 600;
+  border-radius: 12px;
+}
+.floating {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  box-shadow: 0 2px 7px #19304b0a;
+  bottom: 20px;
+}
+.zoom {
+  left: 21px;
+  padding: 4px;
+}
+.zoom button {
+  width: 31px;
+  height: 30px;
+  justify-content: center;
+  border-radius: 5px;
+}
+.zoom i {
+  width: 1px;
+  height: 17px;
+  background: var(--border);
+  margin: 0 4px;
+}
+.zoom .pct {
+  width: 54px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.mini {
+  right: 20px;
+  bottom: 19px;
+  padding: 6px;
+  cursor: crosshair;
+}
+.expand {
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 12px;
+  font-weight: 500;
+  gap: 7px;
+  padding: 8px 10px;
+}
+.card.added {
+  border: 2px solid #26af85;
+}
+.card.removed {
+  border: 2px dashed #ed7d84;
+}
+.card.modified {
+  border: 2px solid #e8ad41;
+}
+@media (max-width: 1000px) {
+  .mini {
+    display: none;
+  }
+  .expand {
+    right: 16px;
+    left: auto;
+    transform: none;
+    bottom: 22px;
+  }
+}

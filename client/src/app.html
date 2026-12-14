@@ -1,0 +1,629 @@
+<header>
+  <div class="brand">
+    <button class="icon mobile" title="Explorer" (click)="sidebar = !sidebar">
+      <lucide-icon name="panel-left" />
+    </button>
+    <img src="/graph.svg" width="32" alt="" /><b>Graph</b>
+    <i class="divider"></i>
+    <button class="workspace" (click)="dialog('manage')" title="Manage workspaces">
+      <lucide-icon name="layers" [size]="16" /><span>{{ workspace }}</span
+      ><lucide-icon name="chevrons-up-down" [size]="14" />
+    </button>
+  </div>
+  <nav>
+    <button [class.active]="page === 'map'" (click)="navigate('map')"><lucide-icon name="workflow" />Map</button>
+    <button [class.active]="page === 'tests'" (click)="navigate('tests')">
+      <lucide-icon name="flask-conical" />Tests<span class="count">{{ tests.length }}</span>
+    </button>
+    <button [class.active]="page === 'diff'" (click)="navigate('diff')">
+      <lucide-icon name="git-compare-arrows" />Compare
+    </button>
+  </nav>
+  <div class="actions">
+    <button class="connection" (click)="dialog('info')" [class.offline]="state">
+      <i></i>{{ busy ? 'Analyzing…' : state || 'Live' }}
+    </button>
+    <button class="icon" title="Refresh analysis" [disabled]="busy || !repo" (click)="reload()">
+      <lucide-icon name="refresh-cw" [class.spin]="busy" />
+    </button>
+    <button class="icon" title="Workspaces and repositories" (click)="dialog('manage')">
+      <lucide-icon name="settings-2" />
+    </button>
+  </div>
+</header>
+<main>
+  @if (sidebar) {
+    <div class="mobile shade" (click)="sidebar = false"></div>
+    <aside class="side">
+      <div class="repo-head">
+        <button title="Select repository" class="repo-select" (click)="dialog('manage')">
+          <span class="repo-logo"><lucide-icon name="folder-git-2" [size]="19" /></span>
+          <span class="repo-name"
+            ><small>Repository</small><b>{{ repo?.name || 'Select' }}</b></span
+          ><lucide-icon name="chevron-down" [size]="15" />
+        </button>
+        <button class="icon" title="Add repository" (click)="dialog('repo')">
+          <lucide-icon name="plus" [size]="18" />
+        </button>
+      </div>
+      <label class="search"
+        ><lucide-icon name="search" [size]="16" /><input
+          id="search"
+          placeholder="Search code"
+          [(ngModel)]="search"
+          (ngModelChange)="populate()"
+        />
+        @if (search) {
+          <button (click)="search = ''; populate()" title="Clear"><lucide-icon name="x" [size]="15" /></button>
+        } @else {
+          <kbd>⌘ K</kbd>
+        }
+      </label>
+      <div class="eyebrow">
+        {{ search ? 'Results' : 'Explorer'
+        }}<button class="icon" title="Collapse all" (click)="collapse()">
+          <lucide-icon name="list-collapse" [size]="16" />
+        </button>
+      </div>
+      <div class="tree">
+        @for (item of tree; track item.v.id) {
+          @let v = item.v;
+          <button
+            class="tree-row"
+            [style.padding-left.px]="8 + item.depth * 14"
+            [class.chosen]="focus?.id === v.id && !showOld"
+            (click)="selectTree(v)"
+            [title]="(v.qualified || v.name) + ' · ' + v.path"
+          >
+            @if (!search && children.has(v.id)) {
+              <lucide-icon
+                class="carrot"
+                [name]="expanded.has(v.id) ? 'chevron-down' : 'chevron-right'"
+                [size]="14"
+              />
+            } @else if (!search) {
+              <span class="indent"></span>
+            }
+            @if (v.kind === 'file') {
+              <b class="cs">C#</b>
+            } @else {
+              <lucide-icon [class]="v.kind" [name]="icons[v.kind]" [size]="16" />
+            }
+            <span class="tree-label"
+              >{{ v.kind === 'test' ? title(v) : v.name }}{{ v.kind === 'method' ? '()' : '' }}</span
+            >
+            @if (v.kind === 'test') {
+              <i [class]="'state-dot ' + status.get(v.id)"></i>
+            }
+          </button>
+        } @empty {
+          <p class="muted pad">{{ search ? 'No matches' : busy ? 'Reading files…' : 'No C# files' }}</p>
+        }
+      </div>
+      <button class="foot" title="Analysis details" (click)="dialog('info')">
+        <lucide-icon name="database" [size]="15" />{{ count('project') }} projects · {{ count('method') }} methods
+        <lucide-icon name="info" [size]="14" />
+      </button>
+    </aside>
+  }
+  <section class="workspace-view">
+    <div class="tools">
+      <button class="icon desktop" (click)="sidebar = !sidebar" title="Toggle explorer">
+        <lucide-icon name="panel-left" />
+      </button>
+      <label class="select" title="Code version">
+        <lucide-icon name="git-branch" [size]="16" />
+        <span>{{ revName }}</span
+        ><lucide-icon name="chevron-down" [size]="14" />
+        <select aria-label="Code version" [ngModel]="rev" (ngModelChange)="setRev($event)">
+          <option value="local">Working directory</option>
+          @for (group of ['branch', 'commit', 'snapshot']; track group) {
+            <optgroup
+              [label]="group === 'branch' ? 'Branches' : group === 'commit' ? 'Commits' : 'Saved snapshots'"
+            >
+              @for (r of s?.revisions; track $index) {
+                @if (r.kind === group) {
+                  <option [value]="r.value">{{ r.label }}</option>
+                }
+              }
+            </optgroup>
+          }
+        </select>
+      </label>
+      @if (page === 'map') {
+        <i class="divider"></i>
+        <label class="select mode">
+          <lucide-icon
+            [name]="mode === 'calls' ? 'waypoints' : mode === 'structure' ? 'list-tree' : 'boxes'"
+            [size]="17"
+          />
+          <span>{{ mode === 'calls' ? 'Call graph' : mode === 'structure' ? 'Structure' : 'Dependencies' }}</span
+          ><lucide-icon name="chevron-down" [size]="14" />
+          <select aria-label="Graph view" [ngModel]="mode" (ngModelChange)="setMode($event)">
+            <option value="calls">Call graph</option>
+            <option value="structure">Structure</option>
+            <option value="dependencies">Dependencies</option>
+          </select>
+        </label>
+        <div class="spacer"></div>
+        @if (mode !== 'dependencies') {
+          <button
+            class="switch"
+            role="switch"
+            aria-label="Show tests"
+            [attr.aria-checked]="showTests"
+            (click)="showTests = !showTests; render()"
+          >
+            <i [class.on]="showTests"></i><span>Tests</span>
+          </button>
+        }
+        <button class="icon" title="Reading the graph" (click)="dialog('shortcuts')">
+          <lucide-icon name="circle-help" />
+        </button>
+      } @else {
+        <div class="spacer"></div>
+        <span class="muted small">Version {{ s?.fingerprint?.slice(0, 8) }}</span>
+      }
+    </div>
+    @if (pendingRefresh && !dialogs) {
+      <div class="banner">
+        Local changes detected. Finish editing your note, then refresh. <button (click)="reload()">Refresh</button>
+      </div>
+    }
+    @if (error && !dialogs) {
+      <div class="alert">{{ error }}<button (click)="error = ''">Close</button></div>
+    }
+    <div class="content">
+      <section class="primary">
+        @if (!s) {
+          <div class="empty">
+            <lucide-icon name="network" [size]="32" />
+            <h2>{{ busy ? 'Analyzing repository…' : 'Select a repository' }}</h2>
+            @if (!busy) {
+              <button class="primary-btn" (click)="dialog('manage')">Workspaces</button>
+            }
+          </div>
+        } @else if (page === 'map') {
+          @if (focus && diagram) {
+            <div class="crumb">
+              @if (canBack) {
+                <button title="Back" class="icon" (click)="back()">
+                  <lucide-icon name="arrow-left" [size]="16" />
+                </button>
+              }
+              @if (showOld) {
+                <span class="tag removed">Base version</span>
+              }
+              <span class="muted">{{ focus.path.split('/').pop() || repo?.name }}</span>
+              <lucide-icon name="chevron-right" [size]="13" />
+              <button title="View details" (click)="inspect(focus)">
+                {{ title(focus) }}{{ focus.kind === 'method' ? '()' : '' }}
+              </button>
+              @if (changes.size) {
+                <button class="tag" (click)="navigate('diff')">Changes</button>
+              }
+            </div>
+            <graph-canvas
+              [diagram]="diagram"
+              [focus]="focus"
+              [notes]="notes"
+              [status]="showOld ? baseStatus : status"
+              [diff]="changes"
+              [expanded]="wide"
+              (inspect)="inspect($event)"
+              (centerNode)="go($event, showOld)"
+              (expand)="wide = !wide; render()"
+              (evidence)="edge($event)"
+            />
+          } @else {
+            <div class="empty">No nodes in this version.</div>
+          }
+        } @else if (page === 'tests') {
+          <section class="list-view">
+            <div class="headline">
+              <div>
+                <h1>Tests</h1>
+                <p>{{ tests.length }} discovered in {{ repo?.name }}</p>
+              </div>
+              <button class="primary-btn" (click)="dialog('report')">
+                <lucide-icon name="upload" [size]="16" />Import TRX
+              </button>
+            </div>
+            <div class="chips">
+              <button [class.filtered]="!testFilter" (click)="testFilter = ''">All {{ tests.length }}</button>
+              @for (key of ['passed', 'failed', 'skipped', 'stale', 'unknown', 'pending']; track key) {
+                @if (tally(key) || testFilter === key) {
+                  <button [class.filtered]="testFilter === key" (click)="testFilter = key">
+                    <i [class]="'state-dot ' + key"></i>{{ statuses[key] }} · {{ tally(key) }}
+                  </button>
+                }
+              }
+            </div>
+            <div class="filter-line">
+              <label class="search"
+                ><lucide-icon name="search" [size]="16" /><input
+                  [(ngModel)]="testQuery"
+                  placeholder="Search tests or files"
+              /></label>
+              <button class="outline" (click)="dialog('history')">
+                <lucide-icon name="history" [size]="15" />History
+              </button>
+            </div>
+            <div class="results">
+              @for (v of filteredTests; track v.id) {
+                <button class="result" [class.chosen]="selection?.id === v.id" (click)="inspect(v, s)">
+                  <span class="glyph test"><lucide-icon name="flask-conical" /></span>
+                  <span class="description"
+                    ><b>{{ title(v) }}</b
+                    ><small>{{ v.detail }} · line {{ v.line }}</small></span
+                  >
+                  <span [class]="'tag ' + status.get(v.id)">{{ statuses[status.get(v.id)!] }}</span>
+                  <lucide-icon name="chevron-right" [size]="15" />
+                </button>
+              } @empty {
+                <p class="pad">{{ tests.length ? 'No matches.' : 'No xUnit, NUnit, or MSTest tests found.' }}</p>
+              }
+            </div>
+          </section>
+        } @else {
+          <section class="list-view">
+            <div class="headline">
+              <div>
+                <h1>Compare versions</h1>
+                <p>Compare a baseline with the version selected above.</p>
+              </div>
+            </div>
+            <div class="comparison">
+              <select aria-label="Base version" [(ngModel)]="against" (ngModelChange)="compareVersions()">
+                <option value="" disabled>Choose a baseline</option>
+                @for (r of s.revisions; track $index) {
+                  <option [value]="r.value">
+                    {{ r.kind === 'branch' ? 'Branch' : r.kind === 'commit' ? 'Commit' : 'Snapshot' }} ·
+                    {{ r.label }}
+                  </option>
+                }
+              </select>
+              <lucide-icon name="arrow-right" /><b>{{ revName }}</b>
+            </div>
+            @if (!against) {
+              <div class="empty">
+                <lucide-icon name="git-compare-arrows" [size]="32" />
+                <h2>First snapshot saved</h2>
+                <p>Edit a C# file to create a second snapshot, or open a repository with Git history.</p>
+              </div>
+            } @else if (base) {
+              <div class="chips">
+                <button [class.filtered]="!changeFilter" (click)="changeFilter = ''">
+                  All {{ changes.size }}
+                </button>
+                @for (key of ['added', 'modified', 'removed']; track key) {
+                  <button [class.filtered]="changeFilter === key" (click)="changeFilter = key">
+                    <i [class]="'state-dot ' + key"></i>{{ changeNames[key] }} · {{ delta(key) }}
+                  </button>
+                }
+              </div>
+              <label class="search"
+                ><lucide-icon name="search" [size]="16" /><input
+                  placeholder="Search changes"
+                  [(ngModel)]="changeQuery"
+              /></label>
+              <div class="results">
+                @for (v of compared; track v.id) {
+                  <button class="result" (click)="inspect(v, changes.get(v.id) === 'removed' ? base : s)">
+                    <span [class]="'glyph ' + v.kind"><lucide-icon [name]="icons[v.kind]" /></span>
+                    <span class="description"
+                      ><b>{{ title(v) }}</b
+                      ><small>{{ types[v.kind] }} · {{ v.path || v.detail }}</small></span
+                    >
+                    <span [class]="'tag ' + changes.get(v.id)">{{ changeNames[changes.get(v.id)!] }}</span
+                    ><lucide-icon name="chevron-right" [size]="15" />
+                  </button>
+                } @empty {
+                  <p class="pad">{{ changes.size ? 'No matches.' : 'The analyzed elements are identical.' }}</p>
+                }
+              </div>
+            }
+          </section>
+        }
+      </section>
+      @if (selection && selectionVersion) {
+        @let v = selection;
+        <aside class="detail">
+          <div class="detail-title">
+            <span [class]="'glyph ' + v.kind"><lucide-icon [name]="icons[v.kind]" /></span>{{ types[v.kind] }}
+            <div class="spacer"></div>
+            <button class="icon" (click)="selection = undefined" title="Close details">
+              <lucide-icon name="x" />
+            </button>
+          </div>
+          <h2>{{ title(v) }}</h2>
+          <p class="muted filepath">
+            {{ v.path }}
+            @if (v.line) {
+              · L{{ v.line }}
+            }
+          </p>
+          <div class="row">
+            <button class="primary-btn" (click)="go(v, selectionVersion === base)">
+              <lucide-icon name="focus" [size]="15" />Focus
+            </button>
+            @if (v.path) {
+              <button class="outline" (click)="source(v)">
+                <lucide-icon name="file-code-2" [size]="15" />View source
+              </button>
+            }
+          </div>
+          @if (page === 'diff' && changes.get(v.id) === 'modified' && base) {
+            <button class="outline" (click)="previousSource(v)">View previous source</button>
+          }
+          @if (v.kind === 'test') {
+            @if (v.checks?.length) {
+              <h3>Detected assertions</h3>
+              @for (check of v.checks; track check) {
+                <div class="assertion"><lucide-icon name="circle" [size]="12" />{{ check }}</div>
+              }
+            }
+            <h3>Test results</h3>
+            @for (row of history(v, selectionVersion).slice(0, 6); track $index) {
+              <div class="run">
+                <small>{{ row.run.at | date: 'dd/MM/yy HH:mm:ss' }} · {{ row.run.origin }}</small>
+                @if (row.run.fingerprint !== selectionVersion.fingerprint) {
+                  <p>{{ row.run.fingerprint ? 'Different code version' : 'Unverified version' }}</p>
+                }
+                @for (c of row.cases; track $index) {
+                  <div class="row">
+                    <span [class]="'tag ' + c.outcome">{{ statuses[c.outcome] }}</span
+                    >{{ c.milliseconds }} ms
+                  </div>
+                  @if (row.cases.length > 1) {
+                    <small>{{ c.name }}</small>
+                  }
+                  @if (c.error) {
+                    <pre>{{ c.error }}</pre>
+                  }
+                }
+              </div>
+            } @empty {
+              <p class="muted">No results linked yet.</p>
+            }
+          }
+          @if (relationships.length) {
+            <h3>Connections · {{ relationships.length }}</h3>
+            @for (r of relationships; track $index) {
+              <button class="relation" (click)="go(r.v, selectionVersion === base)">
+                <lucide-icon [name]="r.inbound ? 'arrow-left' : 'arrow-right'" [size]="14" />
+                <span
+                  ><small
+                    >{{
+                      r.e.kind === 'tests'
+                        ? r.inbound
+                          ? 'Tested by'
+                          : 'Test'
+                        : r.e.kind === 'uses'
+                          ? r.inbound
+                            ? 'Called from'
+                            : 'Uses package'
+                          : r.e.kind === 'depends'
+                            ? r.inbound
+                              ? 'Used by'
+                              : 'Depends on'
+                            : r.inbound
+                              ? 'Called by'
+                              : 'Calls'
+                    }}
+                    · L{{ r.e.line }}</small
+                  >{{ title(r.v) }}</span
+                >
+              </button>
+            }
+          }
+          <h3>Note</h3>
+          @if (notes.get(v.id) && notes.get(v.id)?.hash !== v.hash) {
+            <p class="muted">This item changed since the note was saved.</p>
+          }
+          <input type="text" [(ngModel)]="alias" placeholder="Custom label" maxlength="100" />
+          <textarea
+            [(ngModel)]="annotation"
+            placeholder="Add context or a business rule…"
+            rows="3"
+            maxlength="4000"
+          ></textarea>
+          <button class="outline" (click)="save()"><lucide-icon name="save" [size]="15" />Save</button>
+        </aside>
+      }
+    </div>
+  </section>
+</main>
+@if (dialogs) {
+  <div class="overlay" (click)="dialog('')">
+    <section
+      role="dialog"
+      aria-modal="true"
+      [class.big]="dialogs === 'code'"
+      class="modal"
+      (click)="$event.stopPropagation()"
+    >
+      <button class="icon close" (click)="dialog('')" title="Close"><lucide-icon name="x" /></button>
+      @switch (dialogs) {
+        @case ('manage') {
+          <h2>Workspaces</h2>
+          <div class="field">Active workspace</div>
+          <div class="row">
+            <select aria-label="Active workspace" [ngModel]="space" (ngModelChange)="chooseSpace($event)">
+              @for (w of catalog.spaces; track w.id) {
+                <option [value]="w.id">{{ w.name }}</option>
+              }</select
+            ><button class="outline" (click)="dialog('space')"><lucide-icon name="plus" [size]="15" />New</button>
+          </div>
+          <h3>Local repositories</h3>
+          @for (r of repos; track r.id) {
+            <button class="result" (click)="chooseRepo(r)">
+              <lucide-icon name="folder-git-2" /><span class="description"
+                ><b>{{ r.name }}</b
+                ><small>{{ r.root }}</small></span
+              >
+              @if (r.id === repo?.id) {
+                <lucide-icon name="check" />
+              }
+            </button>
+          }
+          <button class="primary-btn gap" (click)="dialog('repo')">
+            <lucide-icon name="folder-plus" [size]="16" />Add repository
+          </button>
+        }
+        @case ('space') {
+          <h2>New workspace</h2>
+          <label class="field">Workspace name</label>
+          <input
+            type="text"
+            [(ngModel)]="draft"
+            maxlength="80"
+            placeholder="For example, Purchasing"
+            (keydown.enter)="create()"
+          />
+          <button class="primary-btn gap" [disabled]="!draft.trim()" (click)="create()">Create workspace</button>
+        }
+        @case ('repo') {
+          <h2>Add repository</h2>
+          <p>
+            Graph will scan this folder for C# projects in <b>{{ workspace }}</b
+            >. Source snapshots stay on this device.
+          </p>
+          <label class="field">Absolute folder path</label>
+          <input
+            type="text"
+            [(ngModel)]="draft"
+            placeholder="/Users/user/Projects/my-api"
+            (keydown.enter)="create()"
+          />
+          <div class="row gap">
+            <button class="primary-btn" [disabled]="!draft.trim()" (click)="create()">Add and analyze</button>
+            <button class="outline" (click)="dialog('manage')">Back</button>
+          </div>
+        }
+        @case ('code') {
+          @if (code) {
+            <h2>{{ code.v.path.split('/').pop() }} · L{{ code.target }}</h2>
+            <p class="filepath">{{ code.v.path }} · {{ code.version.fingerprint.slice(0, 8) }}</p>
+            <div class="row codeactions">
+              @if (rev === 'local' && code.version === s) {
+                <a class="outline" [href]="editor(code.v, code.target, 'vscode')">VS Code ↗</a>
+                <a class="outline" [href]="editor(code.v, code.target, 'rider')">Rider ↗</a>
+              }
+              @if (code.version.matchesCommit && code.version.github) {
+                <a
+                  class="outline"
+                  [href]="github(code.v, code.version, code.target)"
+                  target="_blank"
+                  rel="noopener"
+                  >GitHub ↗</a
+                >
+              }
+            </div>
+            <div class="sourcecode">
+              <div>
+                @for (line of code.lines; track $index) {
+                  <div [id]="'line-' + ($index + 1)" [class.hl]="$index + 1 === code.target">
+                    <em>{{ $index + 1 }}</em
+                    >{{ line }}
+                  </div>
+                }
+              </div>
+            </div>
+          }
+        }
+        @case ('edge') {
+          @if (wire) {
+            <h2>Connection evidence</h2>
+            <p class="row">
+              <b>{{ title(wire.from.v) }}</b> → <b>{{ title(wire.to.v) }}</b>
+            </p>
+            <p>
+              {{
+                wire.edge.kind === 'uses'
+                  ? 'A method call resolved to this directly referenced package using local NuGet metadata.'
+                  : wire.edge.kind === 'depends'
+                    ? 'The project declares this reference.'
+                    : wire.edge.kind === 'contains'
+                      ? 'Found in the project folder or declared in the source file.'
+                      : wire.edge.kind === 'tests'
+                        ? 'This test calls the method. Inspect the assertions to see what it verifies.'
+                        : 'Roslyn resolved a method call at this line.'
+              }}
+            </p>
+            @if (wire.edge.kind === 'contains' && !wire.to.v.path) {
+              <button class="primary-btn" (click)="go(wire.to.v, showOld); dialog('')">Explore folder</button>
+            } @else {
+              <button
+                class="primary-btn"
+                (click)="
+                  source(wire.edge.kind === 'contains' ? wire.to.v : wire.from.v, graphSource, wire.edge.line)
+                "
+              >
+                View line {{ wire.edge.line }}
+              </button>
+            }
+          }
+        }
+        @case ('report') {
+          <h2>Import TRX results</h2>
+          <p>Select the test report for {{ repo?.name }}. Graph matches individual cases to discovered methods.</p>
+          <input type="file" accept=".trx" (change)="testFile = $any($event.target).files[0]" />
+          <label class="confirm"
+            ><input type="checkbox" [(ngModel)]="verified" />I confirm these tests ran against version
+            {{ s?.fingerprint?.slice(0, 8) }}.</label
+          >
+          <p>Unconfirmed results stay in the history and do not verify this version.</p>
+          <button class="primary-btn" [disabled]="!testFile" (click)="importReport()">Import results</button>
+        }
+        @case ('history') {
+          <h2>Run history</h2>
+          @for (run of s?.runs; track $index) {
+            <div class="run">
+              <b>{{ run.at | date: 'dd/MM/yyyy · HH:mm:ss' }}</b>
+              <p>{{ run.origin }} · {{ run.fingerprint?.slice(0, 8) || 'Unverified' }}</p>
+              {{ run.results.length }} linked cases · {{ run.unmatched }} unmatched
+            </div>
+          } @empty {
+            <p>Import a TRX report or run ./graph test in the Graph folder.</p>
+          }
+        }
+        @case ('info') {
+          <h2>Local analysis</h2>
+          <p class="filepath">{{ repo?.root }}</p>
+          <p>{{ s?.at | date: 'dd/MM/yy HH:mm:ss' }} · {{ s?.fingerprint?.slice(0, 8) }}</p>
+          <p>
+            {{ count('project') }} projects · {{ count('file') }} files · {{ count('type') }} types ·
+            {{ count('method') }} methods · {{ count('test') }} tests · {{ count('package') }} packages
+          </p>
+          <h3>Scope</h3>
+          <p>
+            Graph reads C# files and declared references without building your projects. Dynamic calls, generated
+            code, and build settings can leave connections unresolved.
+          </p>
+          @for (w of s?.warnings; track $index) {
+            <div class="run">{{ w }}</div>
+          }
+        }
+        @case ('shortcuts') {
+          <h2>Reading the graph</h2>
+          <p>
+            The dark node is in focus. Solid arrows show connections and dashed green arrows link tests to methods.
+          </p>
+          <p>
+            Select a node to inspect its source and connections. Click an arrow label to see the source line behind
+            it.
+          </p>
+          <p>Drag the canvas to pan, scroll to zoom, or press ⌘ K or Ctrl K to search.</p>
+          <p>The compact view limits visible branches. The details panel lists every detected call.</p>
+        }
+      }
+      @if (error) {
+        <div class="alert">{{ error }}</div>
+      }
+    </section>
+  </div>
+}
+@if (toast) {
+  <div class="toast" role="status"><lucide-icon name="check-circle-2" [size]="16" />{{ toast }}</div>
+}

@@ -1,0 +1,57 @@
+# Technical guide
+
+[Graph](../README.md) / Technical guide
+
+## Components
+
+| Component | Entry point | Responsibility |
+| --- | --- | --- |
+| Angular client | [app.ts](../client/src/app.ts) | Repository state, navigation, comparison, notes, and source viewer |
+| Graph projection | [model.ts](../client/src/model.ts) and [canvas.ts](../client/src/canvas.ts) | Visible nodes, SVG paths, zoom, test states, and differences |
+| ASP.NET Core | [Program.cs](../server/Graph.Api/Program.cs) | Loopback HTTP API, static Angular files, and fingerprint command |
+| Scan lifecycle | [ScanService.cs](../server/Graph.Api/ScanService.cs) and [RepositoryMonitor.cs](../server/Graph.Api/RepositoryMonitor.cs) | Snapshot reuse, file notifications, and stamped reports |
+| Storage | [Catalog.cs](../server/Graph.Api/Storage/Catalog.cs) | SQLite workspaces, repositories, snapshots, notes, and runs |
+| Source acquisition | [SourceReader.cs](../server/Graph.Core/Repositories/SourceReader.cs) | Local files, branches, commit trees, and blobs |
+| Roslyn | [GraphAnalyzer.cs](../server/Graph.Core/Analysis/GraphAnalyzer.cs) | Declaration and invocation resolution |
+| Project metadata | [ProjectReader.cs](../server/Graph.Core/Analysis/ProjectReader.cs) and [PackageMetadata.cs](../server/Graph.Core/Analysis/PackageMetadata.cs) | Project references and optional NuGet compile assets |
+| Test analysis | [TestDiscovery.cs](../server/Graph.Core/Testing/TestDiscovery.cs) and [TrxReader.cs](../server/Graph.Core/Testing/TrxReader.cs) | Test labels, assertion patterns and evidence |
+
+## Snapshot lifecycle
+
+1. The default workspace points to the source tree two directories above the API content root. The app registers a filesystem watcher when a repository is opened. The client polls a change counter every 2.5 seconds while visible. A dialog pauses refresh. Open details display a prompt so unsaved notes can be saved first.
+2. The reader collects supported source and project files. Git snapshots use local objects through `ls-tree` and `cat-file`. The version menu lists local and remote-tracking branches, the latest 40 commits reachable from HEAD, and up to 60 saved snapshots. No fetch or checkout is required.
+3. The source fingerprint uses SHA-256 over sorted relative file paths and decoded file contents. Snapshot IDs also include the analyzer revision, restore manifest signature, branch and commit. The scanner reuses exact snapshots and rebuilds the graph for changed inputs. There is no per-method incremental compiler cache.
+4. The analyzer builds a compilation per project, using in-memory project references. It groups sources by nearest project directory. It recognizes common implicit imports, methods, constructors, types, and top-level statements. Package metadata reads the first restore target in an existing local `obj/project.assets.json` and available compile assemblies from the NuGet cache. It follows dependencies below matching direct package versions for symbol binding. The displayed package nodes represent direct references. Historical analysis can have incomplete package evidence when local metadata differs from that revision.
+5. A snapshot stores source text and graph data together in a compressed SQLite record. The UI receives graph metadata first and requests source by repository, snapshot and node ID. Notes are keyed by repository and node ID. A stored source hash signals possible annotation drift. A changed identity can leave the old note attached only to historical nodes.
+6. The client projects a bounded neighborhood, with the full set of recorded connections in details. Comparisons use stable IDs, text hashes, paths and sorted outgoing relationship targets. Structure edges are derived from node parents.
+
+## Test evidence
+
+`./graph test` fingerprints the selected source before and after VSTest runs. If both fingerprints match, the launcher writes a companion `.trx.sha256` file containing the source fingerprint and a digest of the decoded TRX. Graph checks those values in the root TestResults folder. These checks detect mismatches and are not signatures of origin.
+
+The automatic importer inspects up to 20 recent stamped files and the client requests the latest 100 stored reports. The reader matches class and method names to unambiguous discovered tests. Ambiguous or unknown names count as unmatched. The manual importer can attach the selected fingerprint when explicitly confirmed. The UI never treats a generic build success as evidence for individual tests.
+
+## Verification
+
+From the Graph root, run the backend and client checks.
+
+```bash
+./graph build
+./graph test
+npm test --prefix client
+```
+
+For browser checks, start Graph at its default address. In a second terminal run the following commands. The scripts use Playwright Core with a local Chrome installation. Set `CHROME_BIN` if Chrome is elsewhere.
+
+```bash
+node client/tests/browser.mjs
+node client/tests/workflow.mjs
+```
+
+The first script expects the self-analysis and passing Graph reports. It captures screenshots in the system temporary directory. The second creates a temporary Git fixture with two branches, starts another API on port 5197 with an isolated catalog, and checks comparison, source navigation, TRX import, change detection and notes. It removes its own temporary fixture on exit.
+
+## Extending the MVP
+
+For a new relationship, retain the declaring node, target identity, relation kind and evidence line. Update [the model](../server/Graph.Core/Model.cs), the appropriate extractor, the client projection and the explanation in the inspector. Increment the analyzer version when extraction semantics change. Add a small fixture and a regression assertion before relying on the new relationship.
+
+The MVP deliberately avoids evaluating arbitrary build targets. Conditional compilation, linked files, custom SDK conventions, source generation, reflection, dynamic calls and runtime dependency injection can change real behavior. GitHub webhooks, multi-repository call resolution, runtime tracing, semantic formula matching, and failure simulation are outside this release.

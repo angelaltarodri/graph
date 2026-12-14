@@ -100,6 +100,12 @@
           <p class="muted pad">{{ search ? 'No matches' : busy ? 'Reading files…' : 'No C# files' }}</p>
         }
       </div>
+      @if (s) {
+        <button class="foot profile-button" title="Analysis profile" (click)="dialog('profile')">
+          <lucide-icon name="settings-2" [size]="15" />{{ profileNames[s.profile.mode] }}
+          <lucide-icon name="chevrons-up-down" [size]="14" />
+        </button>
+      }
       <button class="foot" title="Analysis details" (click)="dialog('info')">
         <lucide-icon name="database" [size]="15" />{{ count('project') }} projects · {{ count('method') }} methods
         <lucide-icon name="info" [size]="14" />
@@ -250,7 +256,7 @@
               </button>
             </div>
             <div class="results">
-              @for (v of filteredTests; track v.id) {
+              @for (v of filteredTests.slice(0, testLimit); track v.id) {
                 <button class="result" [class.chosen]="selection?.id === v.id" (click)="inspect(v, s)">
                   <span class="glyph test"><lucide-icon name="flask-conical" /></span>
                   <span class="description"
@@ -264,6 +270,9 @@
                 <p class="pad">{{ tests.length ? 'No matches.' : 'No xUnit, NUnit, or MSTest tests found.' }}</p>
               }
             </div>
+            @if (filteredTests.length > testLimit) {
+              <button class="outline gap" (click)="testLimit = testLimit + 100">Show more tests</button>
+            }
           </section>
         } @else {
           <section class="list-view">
@@ -308,7 +317,7 @@
                   [(ngModel)]="changeQuery"
               /></label>
               <div class="results">
-                @for (v of compared; track v.id) {
+                @for (v of compared.slice(0, changeLimit); track v.id) {
                   <button class="result" (click)="inspect(v, changes.get(v.id) === 'removed' ? base : s)">
                     <span [class]="'glyph ' + v.kind"><lucide-icon [name]="icons[v.kind]" /></span>
                     <span class="description"
@@ -322,6 +331,9 @@
                   <p class="pad">{{ changes.size ? 'No matches.' : 'The analyzed elements are identical.' }}</p>
                 }
               </div>
+              @if (compared.length > changeLimit) {
+                <button class="outline gap" (click)="changeLimit = changeLimit + 100">Show more changes</button>
+              }
             }
           </section>
         }
@@ -588,6 +600,29 @@
             <p>Import a TRX report or run ./graph test in the Graph folder.</p>
           }
         }
+        @case ('profile') {
+          <h2>Analysis profile</h2>
+          <p>
+            Choose the source Graph reads from this repository. Applying a profile opens your working directory.
+            Saved snapshots keep their original scope.
+          </p>
+          <select aria-label="Analysis profile" [(ngModel)]="profileMode">
+            <option value="application-tests">Application &amp; tests</option>
+            <option value="application">Application</option>
+            <option value="custom">Custom</option>
+          </select>
+          @if (profileMode === 'custom') {
+            <label class="field" for="exclude">Exclude files or folders</label>
+            <textarea id="exclude" rows="4" [(ngModel)]="excludes" placeholder="tools&#10;src/Legacy"></textarea>
+            <p>Use paths relative to the repository, one per line.</p>
+          } @else if (profileMode === 'application') {
+            <p>Skips conventional test folders, test projects and files ending in Tests.cs.</p>
+          }
+          <p>
+            All profiles skip migration folders and EF model snapshots. Existing saved copies remain available.
+          </p>
+          <button class="primary-btn" [disabled]="busy" (click)="saveProfile()">Apply and analyze</button>
+        }
         @case ('info') {
           <h2>Local analysis</h2>
           <p class="filepath">{{ repo?.root }}</p>
@@ -596,6 +631,22 @@
             {{ count('project') }} projects · {{ count('file') }} files · {{ count('type') }} types ·
             {{ count('method') }} methods · {{ count('test') }} tests · {{ count('package') }} packages
           </p>
+          @if (s) {
+            <h3>{{ profileNames[s.profile.mode] }} · {{ s.metrics.cached ? 'Saved snapshot' : 'New scan' }}</h3>
+            <dl class="stats">
+              <dt>C# input</dt>
+              <dd>{{ s.metrics.sourceFiles }} files · {{ size(s.metrics.sourceBytes) }}</dd>
+              <dt>Server time</dt>
+              <dd>{{ s.metrics.elapsedMs }} ms</dd>
+              <dt>Roslyn analysis</dt>
+              <dd>{{ s.metrics.cached ? 'Reused' : s.metrics.analysisMs + ' ms' }}</dd>
+              <dt>Stored snapshot</dt>
+              <dd>{{ size(s.metrics.storedBytes) }}</dd>
+              <dt>Server memory at return</dt>
+              <dd>{{ size(s.metrics.workingSetBytes) }}</dd>
+            </dl>
+            <button class="outline" (click)="dialog('profile')">Change profile</button>
+          }
           <h3>Scope</h3>
           <p>
             Graph reads C# files and declared references without building your projects. Dynamic calls, generated

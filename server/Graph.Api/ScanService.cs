@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Text;
 using Graph.Api.Storage;
 using Graph.Core;
 using Graph.Core.Analysis;
@@ -9,17 +11,32 @@ namespace Graph.Api;
 public sealed class ScanService(Catalog catalog, RepositoryMonitor monitor, GraphAnalyzer analyzer)
 {
     private readonly object scanLock = new();
-    const string AnalyzerVersion = "5";
+    const string AnalyzerVersion = "6";
+    // Keep the last inspected version for source navigation without repeated full decompressions.
+    private (string Repo, Snapshot Data)? recent;
     public object View(Repo repo, string? rev)
     {
         lock (scanLock)
         {
+            var watch = Stopwatch.StartNew();
             var local = string.IsNullOrEmpty(rev) || rev == "local";
+            var saved = rev?.StartsWith("s:") == true;
             if (Directory.Exists(repo.Root)) monitor.Watch(repo.Root);
-            var s = rev?.StartsWith("s:") == true ? Require(repo, rev[2..]) :
-                Index(repo, local ? SourceReader.Local(repo.Root) : SourceReader.AtCommit(repo.Root, rev!));
+            var activeProfile = catalog.Profile(repo.Id);
+            var cached = true;
+            var analysisMs = 0.0;
+            var s = saved ? Require(repo, rev![2..]) :
+                Index(repo, local ? SourceReader.Local(repo.Root, activeProfile) : SourceReader.AtCommit(repo.Root, rev!, activeProfile),
+                    activeProfile, out cached, out analysisMs);
+            recent = (repo.Id, s);
             if (local) ImportStampedReports(repo, s);
             var remote = SourceReader.GitHub(repo.Root);
+            var profile = s.Profile ?? AnalysisProfile.Default;
+            var matchesCommit = remote != null && s.Commit != null && (!local && !saved || MatchesCommit(repo.Root, s, profile));
+            var source = s.Files.Where(f => f.Key.EndsWith(".cs")).ToList();
+            var storedBytes = catalog.StoredBytes(repo.Id, s.Id);
+            var sourceBytes = source.Sum(f => (long)Encoding.UTF8.GetByteCount(f.Value));
+            using var process = Process.GetCurrentProcess();
             return new
             {
                 s.Id,
@@ -30,30 +47,46 @@ public sealed class ScanService(Catalog catalog, RepositoryMonitor monitor, Grap
                 s.Graph.Nodes,
                 s.Graph.Links,
                 s.Graph.Warnings,
-                revisions = SourceReader.Versions(repo.Root).Concat(catalog.History(repo.Id)),
+                revisions = SourceReader.Versions(repo.Root).Concat(catalog.History(repo.Id)).ToList(),
                 notes = catalog.Notes(repo.Id),
                 runs = catalog.Runs(repo.Id),
                 github = remote,
-                matchesCommit = remote != null && s.Commit != null && (!local && !rev!.StartsWith("s:")
-                    || MatchesCommit(repo.Root, s))
+                matchesCommit,
+                profile,
+                activeProfile,
+                metrics = new
+                {
+                    cached,
+                    analysisMs,
+                    storedBytes,
+                    sourceBytes,
+                    sourceFiles = source.Count,
+                    workingSetBytes = process.WorkingSet64,
+                    elapsedMs = Math.Round(watch.Elapsed.TotalMilliseconds, 1)
+                }
             };
         }
     }
 
-    static bool MatchesCommit(string root, Snapshot snapshot)
+    static bool MatchesCommit(string root, Snapshot snapshot, AnalysisProfile profile)
     {
-        try { return snapshot.Fingerprint == SourceReader.AtCommit(root, snapshot.Commit!).Fingerprint; }
-        catch (ArgumentException) { return false; } // The checkout can outlive a Git object.
+        try { return snapshot.Fingerprint == SourceReader.AtCommit(root, snapshot.Commit!, profile).Fingerprint; }
+        catch (ArgumentException) { return false; }
     }
 
-    Snapshot Index(Repo repo, SourceSet input)
+    Snapshot Index(Repo repo, SourceSet input, AnalysisProfile profile, out bool cached, out double analysisMs)
     {
         var fingerprint = input.Fingerprint;
         var metadata = PackageMetadata.Discover(repo.Root, input.Files.Keys);
-        var key = Hash.Of($"{AnalyzerVersion}|{metadata.Signature}|{fingerprint}|{input.Commit}|{input.Branch}");
-        if (catalog.Load(repo.Id, key) is Snapshot cached) return cached;
+        var key = Hash.Of($"{AnalyzerVersion}|{profile.Key}|{metadata.Signature}|{fingerprint}|{input.Commit}|{input.Branch}");
+        cached = true;
+        analysisMs = 0;
+        if (catalog.Load(repo.Id, key) is Snapshot existing) return existing;
+        cached = false;
+        var watch = Stopwatch.StartNew();
         var graph = analyzer.Analyze(input.Files, metadata);
-        var snapshot = new Snapshot(key, fingerprint, input.Commit, input.Branch, DateTimeOffset.UtcNow, graph, input.Files);
+        analysisMs = Math.Round(watch.Elapsed.TotalMilliseconds, 1);
+        var snapshot = new Snapshot(key, fingerprint, input.Commit, input.Branch, DateTimeOffset.UtcNow, graph, input.Files, profile);
         catalog.Save(repo.Id, snapshot);
         return snapshot;
     }
@@ -78,8 +111,14 @@ public sealed class ScanService(Catalog catalog, RepositoryMonitor monitor, Grap
         }
     }
 
-    public Snapshot Require(Repo repo, string snapshot) => catalog.Load(repo.Id, snapshot)
-        ?? throw new ArgumentException("Version unavailable.");
+    public Snapshot Require(Repo repo, string snapshot)
+    {
+        lock (scanLock)
+        {
+            if (recent is { } last && last.Repo == repo.Id && last.Data.Id == snapshot) return last.Data;
+            return catalog.Load(repo.Id, snapshot) ?? throw new ArgumentException("Version unavailable.");
+        }
+    }
 
     public object Source(Repo repo, string snapshot, string id)
     {

@@ -2,12 +2,13 @@ using System.IO.Compression;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Graph.Core;
+using Graph.Core.Repositories;
 
 namespace Graph.Api.Storage;
 
 public record Repo(string Id, string Workspace, string Name, string Root);
 public record Snapshot(string Id, string Fingerprint, string? Commit, string? Branch, DateTimeOffset At,
-    CodeGraph Graph, Dictionary<string, string> Files);
+    CodeGraph Graph, Dictionary<string, string> Files, AnalysisProfile? Profile = null);
 public record Note(string Id, string Label, string Text, string Hash);
 
 public sealed class Catalog
@@ -21,6 +22,7 @@ public sealed class Catalog
             PRAGMA journal_mode=WAL;
             CREATE TABLE IF NOT EXISTS spaces(id TEXT PRIMARY KEY, name TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS repos(id TEXT PRIMARY KEY, space TEXT, name TEXT, root TEXT, UNIQUE(space, root));
+            CREATE TABLE IF NOT EXISTS profiles(repo TEXT PRIMARY KEY, data BLOB);
             CREATE TABLE IF NOT EXISTS snapshots(repo TEXT, id TEXT, label TEXT, data BLOB, PRIMARY KEY(repo,id));
             CREATE TABLE IF NOT EXISTS notes(repo TEXT, id TEXT, data BLOB, PRIMARY KEY(repo,id));
             CREATE TABLE IF NOT EXISTS runs(repo TEXT, id TEXT, data BLOB, PRIMARY KEY(repo,id));
@@ -88,9 +90,18 @@ public sealed class Catalog
         return id;
     }
 
+    public AnalysisProfile Profile(string repo) =>
+        Query("SELECT data FROM profiles WHERE repo=$p0", Unpack<AnalysisProfile>, repo).FirstOrDefault() ?? AnalysisProfile.Default;
+
+    public void SetProfile(string repo, AnalysisProfile profile) =>
+        Execute("INSERT OR REPLACE INTO profiles VALUES($p0,$p1)", repo, Pack(profile.Validate()));
+
+    public long StoredBytes(string repo, string id) =>
+        Query("SELECT length(data) FROM snapshots WHERE repo=$p0 AND id=$p1", r => r.GetInt64(0), repo, id).Single();
+
     public void Save(string repo, Snapshot s) =>
         Execute("INSERT OR IGNORE INTO snapshots VALUES($p0,$p1,$p2,$p3)", repo, s.Id,
-            $"{s.Branch ?? "Local"} · {s.At.LocalDateTime:dd/MM HH:mm:ss} · {s.Fingerprint[..Math.Min(7, s.Fingerprint.Length)]}", Pack(s));
+            $"{s.Branch ?? s.Commit?[..8] ?? "Local"} · {s.At.LocalDateTime:dd/MM HH:mm:ss} · {s.Fingerprint[..Math.Min(7, s.Fingerprint.Length)]}", Pack(s));
     public Snapshot? Load(string repo, string id) =>
         Query("SELECT data FROM snapshots WHERE repo=$p0 AND id=$p1", Unpack<Snapshot>, repo, id).FirstOrDefault();
     public List<Revision> History(string repo) => Query("SELECT id,label FROM snapshots WHERE repo=$p0 ORDER BY rowid DESC LIMIT 60",

@@ -20,6 +20,7 @@ builder.Services.AddSingleton(new Catalog(data, root));
 builder.Services.AddSingleton<GraphAnalyzer>();
 builder.Services.AddSingleton<ScanService>();
 builder.Services.AddSingleton<RepositoryMonitor>();
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 var app = builder.Build();
 
 app.Use(async (ctx, next) =>
@@ -52,6 +53,12 @@ app.MapPost("/api/spaces", (SpaceInput input, Catalog db) => new { id = db.AddSp
 app.MapPost("/api/repos", (RepoInput input, Catalog db) => new { id = db.AddRepo(input.Workspace, input.Path) });
 app.MapGet("/api/pulse", (RepositoryMonitor m) => m.Version);
 app.MapGet("/api/{repo}/view", (string repo, string? rev, ScanService scans, Catalog db) => scans.View(db.Find(repo), rev));
+app.MapPost("/api/{repo}/profile", (string repo, AnalysisProfile profile, Catalog db, RepositoryMonitor monitor) =>
+{
+    db.SetProfile(db.Find(repo).Id, profile);
+    monitor.Changed();
+    return Results.NoContent();
+});
 app.MapGet("/api/{repo}/source", (string repo, string snapshot, string id, ScanService scans, Catalog db) =>
     scans.Source(db.Find(repo), snapshot, id));
 app.MapPost("/api/{repo}/notes", (string repo, Note note, Catalog db) =>

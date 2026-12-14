@@ -1102,3 +1102,24 @@ kbd {
   font-weight: 600;
   color: #116f5e;
 }
+.profile-button {
+  color: #2d5360;
+  font-size: 12px;
+  height: 40px;
+}
+.stats {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.stats dt {
+  color: var(--muted);
+}
+.stats dd {
+  margin: 0;
+  font-weight: 550;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

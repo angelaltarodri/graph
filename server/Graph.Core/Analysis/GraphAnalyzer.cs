@@ -32,6 +32,7 @@ public sealed class GraphAnalyzer
     {
         var index = new Index();
         var folders = new HashSet<string>();
+        var typeIds = new HashSet<string>();
         var built = new Dictionary<string, CSharpCompilation>();
         var pending = projects.ToList();
         while (pending.Count > 0)
@@ -54,7 +55,7 @@ public sealed class GraphAnalyzer
                 {
                     var name = type.Identifier.ValueText;
                     var id = $"{path}#{model.GetDeclaredSymbol(type)?.ToDisplayString() ?? name}";
-                    if (graph.Nodes.Any(n => n.Id == id)) id += ":" + type.SpanStart;
+                    if (!typeIds.Add(id)) id += ":" + type.SpanStart;
                     graph.Nodes.Add(At(type, id, "type", name, Path.GetFileName(path), path));
                     foreach (var method in type.ChildNodes().OfType<BaseMethodDeclarationSyntax>())
                     {
@@ -97,11 +98,11 @@ public sealed class GraphAnalyzer
         Dictionary<string, CSharpCompilation> built, CodeGraph graph, PackageMetadata? metadata, Index index)
     {
         var trees = project.Sources.Select(p => CSharpSyntaxTree.ParseText(files[p], path: p)).ToList();
-        if (project.ImplicitUsings)
+        if (project.ImplicitUsings || project.Imports.Length > 0)
         {
-            var imports = "global using System; global using System.Collections.Generic; global using System.IO; " +
+            var imports = !project.ImplicitUsings ? "" : "global using System; global using System.Collections.Generic; global using System.IO; " +
                 "global using System.Linq; global using System.Threading; global using System.Threading.Tasks; global using System.Net.Http;";
-            if (project.Web) imports += """
+            if (project.Web && project.ImplicitUsings) imports += """
                 global using Microsoft.AspNetCore.Builder;
                 global using Microsoft.AspNetCore.Hosting;
                 global using Microsoft.AspNetCore.Http;
@@ -112,6 +113,7 @@ public sealed class GraphAnalyzer
                 global using Microsoft.Extensions.Logging;
                 global using System.Net.Http.Json;
                 """;
+            imports += string.Join("", project.Imports.Select(name => $"global using {name};"));
             trees.Add(CSharpSyntaxTree.ParseText(imports));
         }
         var assemblies = Runtime.Value.DistinctBy(r => Path.GetFileNameWithoutExtension(r.Display!))
@@ -140,8 +142,8 @@ public sealed class GraphAnalyzer
                 }
                 if (!index.Methods.TryGetValue(SymbolKey(target), out var to))
                 {
-                    if (index.PackageOwners.TryGetValue(model.Compilation.Assembly.Name, out var owners)
-                        && owners.TryGetValue(target.ContainingAssembly.Name, out var package))
+                    if (target.ContainingAssembly is { } assembly && index.PackageOwners.TryGetValue(model.Compilation.Assembly.Name, out var owners)
+                        && owners.TryGetValue(assembly.Name, out var package))
                         graph.Links.Add(new(node.Id, package, "uses", call.GetLocation().GetLineSpan().StartLinePosition.Line + 1));
                     continue;
                 }

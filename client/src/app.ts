@@ -28,6 +28,7 @@ import {
 
 type Page = 'map' | 'tests' | 'diff';
 type Dialog =
+  | 'profile'
   | 'manage'
   | 'repo'
   | 'space'
@@ -109,23 +110,45 @@ export class App {
   get workspace() {
     return this.catalog.spaces.find((w) => w.id === this.space)?.name;
   }
-  get tests() {
-    return this.s?.nodes.filter((v) => v.kind === 'test') || [];
+  tests: Vertex[] = [];
+  changedNodes: Vertex[] = [];
+  counts = new Map<string, number>();
+  testLimit = 100;
+  changeLimit = 100;
+  profileMode = 'application-tests';
+  excludes = '';
+  profileNames: Record<string, string> = {
+    'application-tests': 'Application & tests',
+    application: 'Application',
+    custom: 'Custom',
+  };
+  size(bytes: number) {
+    return bytes < 1000000 ? (bytes / 1000).toFixed(1) + ' kB' : (bytes / 1000000).toFixed(2) + ' MB';
+  }
+  async saveProfile() {
+    if (!this.repo) return;
+    try {
+      await api(this.repo.id + '/profile', { mode: this.profileMode, exclude: this.excludes.split('\n') });
+      this.rev = 'local';
+      this.against = '';
+      this.dialog('');
+      await this.reload();
+    } catch (e) {
+      this.fail(e);
+    }
   }
   get filteredTests() {
+    if (!this.testFilter && !this.testQuery) return this.tests;
     return this.tests.filter(
       (n) => (!this.testFilter || this.status.get(n.id) === this.testFilter) && this.match(n, this.testQuery),
     );
   }
   get compared() {
-    return [...this.changes.keys()]
-      .map((id) => this.nodes.get(id) || this.base?.nodes.find((n) => n.id === id)!)
-      .filter(
-        (n) =>
-          n &&
-          (!this.changeFilter || this.changes.get(n.id) === this.changeFilter) &&
-          this.match(n, this.changeQuery),
-      );
+    return this.changedNodes.filter(
+      (n) =>
+        (!this.changeFilter || this.changes.get(n.id) === this.changeFilter) &&
+        this.match(n, this.changeQuery),
+    );
   }
   get revName() {
     return this.rev === 'local'
@@ -139,7 +162,7 @@ export class App {
     return this.showOld ? this.base : this.s;
   }
   count(kind: string) {
-    return this.s?.nodes.filter((v) => v.kind === kind).length || 0;
+    return this.counts.get(kind) || 0;
   }
   tally(value: string) {
     return [...this.status.values()].filter((s) => s === value).length;
@@ -151,6 +174,7 @@ export class App {
     return this.notes.get(v.id)?.label || v.scenario || v.name;
   }
   match(v: Vertex, str: string) {
+    if (!str) return true;
     return [v.path, v.name, v.detail, v.qualified, this.title(v)]
       .join(' ')
       .toLowerCase()
@@ -198,6 +222,10 @@ export class App {
   }
   dialog(name: Dialog) {
     this.dialogs = name;
+    if (name === 'profile' && this.s) {
+      this.profileMode = this.s.activeProfile.mode;
+      this.excludes = this.s.activeProfile.exclude.join('\n');
+    }
     this.draft = '';
     this.testFile = undefined;
     this.verified = false;
@@ -227,6 +255,9 @@ export class App {
     this.expanded.clear();
     this.dialog('');
     this.s = undefined;
+    this.counts.clear();
+    this.tests = [];
+    this.changedNodes = [];
     this.base = undefined;
     this.changes.clear();
     this.tree = [];
@@ -265,6 +296,11 @@ export class App {
       if (ticket !== this.ticket) return;
       this.pendingRefresh = false;
       this.s = s;
+      this.testLimit = 100;
+      this.changeLimit = 100;
+      this.tests = s.nodes.filter((v) => v.kind === 'test');
+      this.counts.clear();
+      for (const v of s.nodes) this.counts.set(v.kind, this.count(v.kind) + 1);
       this.nodes = new Map(s.nodes.map((n) => [n.id, n]));
       this.notes = new Map(s.notes.map((n) => [n.id, n]));
       this.status = new Map(this.tests.map((n) => [n.id, status(n, s)]));
@@ -336,6 +372,9 @@ export class App {
         baseline.nodes.filter((n) => n.kind === 'test').map((n) => [n.id, status(n, baseline)]),
       );
       this.changes = compare(baseline, this.s);
+      const old = new Map(baseline.nodes.map((n) => [n.id, n]));
+      this.changeLimit = 100;
+      this.changedNodes = [...this.changes.keys()].map((id) => this.nodes.get(id) ?? old.get(id)!);
     } catch (e) {
       this.fail(e);
     } finally {
@@ -358,10 +397,11 @@ export class App {
   populate() {
     const term = this.search.trim().toLowerCase();
     if (term) {
-      this.tree = [...this.nodes.values()]
-        .filter((v) => this.match(v, term))
-        .slice(0, 150)
-        .map((v) => ({ v, depth: 0 }));
+      this.tree = [];
+      for (const v of this.nodes.values()) {
+        if (this.match(v, term)) this.tree.push({ v, depth: 0 });
+        if (this.tree.length === 150) break;
+      }
       return;
     }
     const list: Item[] = [];

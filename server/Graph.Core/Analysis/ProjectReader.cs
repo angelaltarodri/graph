@@ -2,7 +2,11 @@ using System.Xml.Linq;
 
 namespace Graph.Core.Analysis;
 
-internal record Project(string Id, string Name, List<string> Sources, List<string> References, bool ImplicitUsings, bool Web);
+internal record Project(string Id, string Name, List<string> Sources, List<string> References, bool ImplicitUsings, bool Web)
+{
+    public string[] Imports { get; init; } = [];
+    public HashSet<string> Removed { get; } = new(StringComparer.OrdinalIgnoreCase);
+}
 
 internal static class ProjectReader
 {
@@ -18,7 +22,14 @@ internal static class ProjectReader
             var web = xml.Root?.Attribute("Sdk")?.Value.Contains(".Web") == true;
             var project = new Project(path, xml.Descendants("AssemblyName").FirstOrDefault()?.Value
                 ?? Path.GetFileNameWithoutExtension(path), [], [],
-                xml.Descendants("ImplicitUsings").FirstOrDefault()?.Value != "disable", web);
+                xml.Descendants("ImplicitUsings").FirstOrDefault()?.Value != "disable", web)
+            {
+                Imports = xml.Descendants("Using").Select(e => (string?)e.Attribute("Include"))
+                    .OfType<string>().Where(s => System.Text.RegularExpressions.Regex.IsMatch(s, @"^[a-zA-Z_][a-zA-Z_0-9.]*$")).ToArray()
+            };
+            foreach (var remove in xml.Descendants("Compile").Where(x => !x.AncestorsAndSelf().Any(e => e.Attribute("Condition") != null))
+                .Select(x => (string?)x.Attribute("Remove")).OfType<string>().SelectMany(v => v.Split(';')))
+                project.Removed.Add(ResolveReference(path, remove.Trim()));
             projects.Add(project);
             graph.Nodes.Add(new(path, "project", project.Name, web ? "ASP.NET Core" : ".NET", null, path, 1,
                 text.Split('\n').Length, Hash.Of(text)));
@@ -34,7 +45,8 @@ internal static class ProjectReader
                         project.References.Add(target);
                         graph.Links.Add(new(path, target, "depends", line));
                     }
-                    else graph.Warnings.Add($"Unresolved reference in {path} · {name}");
+                    else if (!target.Split('/').Any(p => p.Equals("Migrations", StringComparison.OrdinalIgnoreCase)))
+                        graph.Warnings.Add($"Excluded or unresolved reference in {path} · {name}");
                     continue;
                 }
                 string version = (string?)item.Attribute("Version") ?? item.Element("Version")?.Value
@@ -59,7 +71,9 @@ internal static class ProjectReader
                     graph.Nodes.Add(new("loose", "project", parent.Name, "C#", null, "", 0, 0, ""));
                 }
             }
-            parent.Sources.Add(path);
+            if (!parent.Removed.Contains(path) && !parent.Removed.Any(pattern => pattern.EndsWith("/**/*.cs") &&
+                path.StartsWith(pattern[..^7], StringComparison.OrdinalIgnoreCase)))
+                parent.Sources.Add(path);
         }
         return projects;
     }

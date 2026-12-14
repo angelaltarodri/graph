@@ -54,7 +54,22 @@ export interface Revision {
   label: string;
   kind: string;
 }
+export interface Profile {
+  mode: string;
+  exclude: string[];
+}
 export interface Snapshot {
+  profile: Profile;
+  activeProfile: Profile;
+  metrics: {
+    sourceBytes: number;
+    storedBytes: number;
+    workingSetBytes: number;
+    elapsedMs: number;
+    analysisMs: number;
+    sourceFiles: number;
+    cached: boolean;
+  };
   id: string;
   fingerprint: string;
   branch: string | null;

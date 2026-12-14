@@ -14,8 +14,9 @@ public static class SourceReader
     public static bool Excluded(string relative) =>
         relative.Split('/').Any(p => p.StartsWith('.') || Ignored.Contains(p));
 
-    public static SourceSet Local(string root)
+    public static SourceSet Local(string root, AnalysisProfile? profile = null)
     {
+        profile ??= AnalysisProfile.Default;
         var files = new Dictionary<string, string>();
         var scan = new Stack<DirectoryInfo>();
         scan.Push(new DirectoryInfo(root));
@@ -24,9 +25,11 @@ public static class SourceReader
             foreach (var file in folder.EnumerateFileSystemInfos())
             {
                 if (Excluded(file.Name) || file.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
+                var relative = Path.GetRelativePath(root, file.FullName).Replace('\\', '/');
+                if (!profile.Includes(relative)) continue;
                 if (file is DirectoryInfo child) scan.Push(child);
                 else if (Relevant(file.Name))
-                    files[Path.GetRelativePath(root, file.FullName).Replace('\\', '/')] = File.ReadAllText(file.FullName);
+                    files[relative] = File.ReadAllText(file.FullName);
             }
         }
         return new(files, Git(root, "rev-parse", "--verify", "HEAD"), Git(root, "branch", "--show-current"));
@@ -50,8 +53,9 @@ public static class SourceReader
         return url.EndsWith(".git") ? url[..^4] : url;
     }
 
-    public static SourceSet AtCommit(string root, string revision)
+    public static SourceSet AtCommit(string root, string revision, AnalysisProfile? profile = null)
     {
+        profile ??= AnalysisProfile.Default;
         if (revision.Length is not (40 or 64) || !revision.All(Uri.IsHexDigit))
             throw new ArgumentException("Invalid Git revision.");
         var tree = Git(root, "ls-tree", "-rz", revision, "--", ".") ?? throw new ArgumentException("Commit not found.");
@@ -61,7 +65,7 @@ public static class SourceReader
         foreach (var entry in tree.Split('\0', StringSplitOptions.RemoveEmptyEntries))
         {
             var parts = entry.Split('\t', 2);
-            if (parts.Length != 2 || !parts[0].StartsWith("100") || Excluded(parts[1]) || !Relevant(parts[1])) continue;
+            if (parts.Length != 2 || !parts[0].StartsWith("100") || Excluded(parts[1]) || !Relevant(parts[1]) || !profile.Includes(parts[1])) continue;
             cat.StandardInput.WriteLine(parts[0].Split(' ')[2]);
             cat.StandardInput.Flush();
             var header = new StringBuilder();

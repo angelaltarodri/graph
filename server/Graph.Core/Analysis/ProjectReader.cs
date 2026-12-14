@@ -4,6 +4,7 @@ namespace Graph.Core.Analysis;
 
 internal record Project(string Id, string Name, List<string> Sources, List<string> References, bool ImplicitUsings, bool Web)
 {
+    public HashSet<string> Linked { get; } = new(StringComparer.Ordinal);
     public string[] Imports { get; init; } = [];
     public HashSet<string> Removed { get; } = new(StringComparer.OrdinalIgnoreCase);
 }
@@ -30,6 +31,15 @@ internal static class ProjectReader
             foreach (var remove in xml.Descendants("Compile").Where(x => !x.AncestorsAndSelf().Any(e => e.Attribute("Condition") != null))
                 .Select(x => (string?)x.Attribute("Remove")).OfType<string>().SelectMany(v => v.Split(';')))
                 project.Removed.Add(ResolveReference(path, remove.Trim()));
+            // Linked compile items share a physical source node. Resolve only paths already in this profile.
+            foreach (var include in xml.Descendants("Compile").Where(x => !x.AncestorsAndSelf().Any(a => a.Attribute("Condition") != null))
+                .Select(e => (string?)e.Attribute("Include")).OfType<string>())
+            {
+                var linked = ResolveReference(path, include);
+                if (linked.EndsWith("/*.cs", StringComparison.Ordinal))
+                    project.Linked.UnionWith(files.Keys.Where(f => f.EndsWith(".cs") && Folder(f) == Folder(linked)));
+                else if (linked.EndsWith(".cs") && files.ContainsKey(linked)) project.Linked.Add(linked);
+            }
             projects.Add(project);
             graph.Nodes.Add(new(path, "project", project.Name, web ? "ASP.NET Core" : ".NET", null, path, 1,
                 text.Split('\n').Length, Hash.Of(text)));
@@ -39,6 +49,8 @@ internal static class ProjectReader
                 int line = ((System.Xml.IXmlLineInfo)item).LineNumber;
                 if (item.Name.LocalName == "ProjectReference")
                 {
+                    if (string.Equals((string?)item.Attribute("ReferenceOutputAssembly"), "false", StringComparison.OrdinalIgnoreCase))
+                        continue;
                     var target = ResolveReference(path, name);
                     if (files.ContainsKey(target))
                     {
@@ -75,6 +87,7 @@ internal static class ProjectReader
                 path.StartsWith(pattern[..^7], StringComparison.OrdinalIgnoreCase)))
                 parent.Sources.Add(path);
         }
+        foreach (var project in projects) project.Linked.ExceptWith(project.Sources);
         return projects;
     }
 
@@ -94,7 +107,7 @@ internal static class ProjectReader
 
     static string Folder(string path) => path[..(path.LastIndexOf('/') + 1)];
 
-    static string ResolveReference(string from, string to)
+    internal static string ResolveReference(string from, string to)
     {
         var parts = new List<string>();
         foreach (var part in (Folder(from) + to.Replace('\\', '/')).Split('/'))

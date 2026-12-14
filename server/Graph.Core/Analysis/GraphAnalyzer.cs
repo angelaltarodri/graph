@@ -33,6 +33,8 @@ public sealed class GraphAnalyzer
         var index = new Index();
         var folders = new HashSet<string>();
         var typeIds = new HashSet<string>();
+        var physical = new Dictionary<(string Path, int Start), string>();
+        var aliases = new List<(string Key, string Path, int Start)>();
         var built = new Dictionary<string, CSharpCompilation>();
         var pending = projects.ToList();
         while (pending.Count > 0)
@@ -46,6 +48,13 @@ public sealed class GraphAnalyzer
                 var path = tree.FilePath;
                 var root = tree.GetRoot();
                 var model = compilation.GetSemanticModel(tree);
+                if (project.Linked.Contains(path))
+                {
+                    foreach (var method in root.DescendantNodes().OfType<BaseMethodDeclarationSyntax>())
+                        if (model.GetDeclaredSymbol(method) is IMethodSymbol linked)
+                            aliases.Add((SymbolKey(linked), path, method.SpanStart));
+                    continue;
+                }
                 foreach (var diagnostic in tree.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).Take(3))
                     graph.Warnings.Add(diagnostic.ToString());
                 var parent = ProjectReader.FileParent(project, path, graph, folders);
@@ -67,6 +76,7 @@ public sealed class GraphAnalyzer
                             graph.Warnings.Add($"Duplicate symbol in {path} · {symbol.Name}");
                             continue;
                         }
+                        physical[(path, method.SpanStart)] = methodId;
                         var scenario = method is MethodDeclarationSyntax m ? TestDiscovery.Describe(m) : null;
                         var label = method is ConstructorDeclarationSyntax ? name : symbol.Name;
                         var node = At(method, methodId, scenario == null ? "method" : "test", label,
@@ -83,6 +93,9 @@ public sealed class GraphAnalyzer
                 foreach (var statement in top) index.Bodies.Add((main, statement, model));
             }
         }
+        foreach (var alias in aliases)
+            if (physical.TryGetValue((alias.Path, alias.Start), out var methodId))
+                index.Methods.TryAdd(alias.Key, methodId);
         return index;
     }
 
@@ -97,7 +110,7 @@ public sealed class GraphAnalyzer
     private static CSharpCompilation Compile(Project project, Dictionary<string, string> files,
         Dictionary<string, CSharpCompilation> built, CodeGraph graph, PackageMetadata? metadata, Index index)
     {
-        var trees = project.Sources.Select(p => CSharpSyntaxTree.ParseText(files[p], path: p)).ToList();
+        var trees = project.Sources.Concat(project.Linked).Select(p => CSharpSyntaxTree.ParseText(files[p], path: p)).ToList();
         if (project.ImplicitUsings || project.Imports.Length > 0)
         {
             var imports = !project.ImplicitUsings ? "" : "global using System; global using System.Collections.Generic; global using System.IO; " +
@@ -134,7 +147,7 @@ public sealed class GraphAnalyzer
                 if (model.GetSymbolInfo(call).Symbol is not IMethodSymbol target)
                 {
                     // Roslyn parses nameof(...) as invocation syntax, but it never calls the referenced member.
-                    if (model.GetOperation(call) is Microsoft.CodeAnalysis.Operations.INameOfOperation) continue;
+                    if (call is InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: "nameof" } } && model.GetOperation(call) is Microsoft.CodeAnalysis.Operations.INameOfOperation) continue;
                     unresolved++;
                     if (unresolved <= 10)
                         graph.Warnings.Add($"Unresolved call · {node.Path} · L{call.GetLocation().GetLineSpan().StartLinePosition.Line + 1}");

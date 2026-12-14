@@ -59,6 +59,21 @@ public sealed class PackageMetadata
                 if (packages.TryGetValue(name, out var item) && id.EndsWith("@" + item.Name.Split('/')[1]))
                     pending.Enqueue(name);
             }
+            // Restore metadata also records compile dependencies inherited through project references.
+            if (doc.RootElement.TryGetProperty("libraries", out var libraries))
+            {
+                foreach (var dep in target.EnumerateObject())
+                {
+                    if (!dep.Value.TryGetProperty("type", out var kind) || kind.GetString() != "project"
+                        || !libraries.TryGetProperty(dep.Name, out var library)
+                        || !library.TryGetProperty("msbuildProject", out var source)
+                        || source.GetString() is not string linkedPath
+                        || !project.References.Contains(ProjectReader.ResolveReference(project.Id, linkedPath))
+                        || !dep.Value.TryGetProperty("dependencies", out var inherited)) continue;
+                    foreach (var package in inherited.EnumerateObject())
+                        pending.Enqueue(package.Name);
+                }
+            }
             var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             while (pending.TryDequeue(out var name))
             {

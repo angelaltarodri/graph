@@ -4,6 +4,8 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../Graph.Domain/Graph.Domain.csproj" />
+    <ProjectReference Include="../Graph.Infrastructure/Graph.Infrastructure.csproj" />
     <ProjectReference Include="../Graph.Api/Graph.Api.csproj" />
     <ProjectReference Include="../Graph.Core/Graph.Core.csproj" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />

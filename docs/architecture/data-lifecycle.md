@@ -1,6 +1,6 @@
 # Local data lifecycle
 
-[Storage](../../server/Graph.Api/Storage/Catalog.cs) · [Configuration](../installation.md) · [Test evidence](../technical-guide.md#test-evidence)
+[Storage](../../server/Graph.Infrastructure/Storage/Catalog.cs) · [Configuration](../installation.md) · [Test evidence](../technical-guide.md#test-evidence)
 
 The SQLite catalog holds compressed source copies and graph records, workspaces, repositories, notes and test reports. The browser fetches individual source text on demand. The database is private local material, even if the Graph repository is public.
 

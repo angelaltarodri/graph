@@ -1,9 +1,10 @@
-using Graph.Api;
-using Graph.Api.Storage;
-using Graph.Core;
+using Graph.Api.Features.Analysis;
+using Graph.Api.Features.Navigation;
+using Graph.Api.Features.TestEvidence;
+using Graph.Api.Features.Workspaces;
 using Graph.Core.Analysis;
-using Graph.Core.Repositories;
-using Graph.Core.Testing;
+using Graph.Infrastructure.Repositories;
+using Graph.Infrastructure.Storage;
 using Microsoft.Extensions.FileProviders;
 
 if (args is ["fingerprint", var target])
@@ -19,6 +20,9 @@ builder.WebHost.UseUrls($"http://127.0.0.1:{Environment.GetEnvironmentVariable("
 builder.Services.AddSingleton(new Catalog(data, root));
 builder.Services.AddSingleton<GraphAnalyzer>();
 builder.Services.AddSingleton<ScanService>();
+builder.Services.AddSingleton<SnapshotReader>();
+builder.Services.AddSingleton<ReportImporter>();
+builder.Services.AddSingleton<OpenRepository>();
 builder.Services.AddSingleton<RepositoryMonitor>();
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 var app = builder.Build();
@@ -48,38 +52,8 @@ if (Directory.Exists(ui))
     app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = provider });
     app.UseStaticFiles(new StaticFileOptions { FileProvider = provider });
 }
-app.MapGet("/api/catalog", (Catalog db) => new { spaces = db.Spaces(), repos = db.Repos() });
-app.MapPost("/api/spaces", (SpaceInput input, Catalog db) => new { id = db.AddSpace(input.Name) });
-app.MapPost("/api/repos", (RepoInput input, Catalog db) => new { id = db.AddRepo(input.Workspace, input.Path) });
-app.MapGet("/api/pulse", (RepositoryMonitor m) => m.Version);
-app.MapGet("/api/{repo}/view", (string repo, string? rev, ScanService scans, Catalog db) => scans.View(db.Find(repo), rev));
-app.MapPost("/api/{repo}/profile", (string repo, AnalysisProfile profile, Catalog db, RepositoryMonitor monitor) =>
-{
-    db.SetProfile(db.Find(repo).Id, profile);
-    monitor.Changed();
-    return Results.NoContent();
-});
-app.MapGet("/api/{repo}/source", (string repo, string snapshot, string id, ScanService scans, Catalog db) =>
-    scans.Source(db.Find(repo), snapshot, id));
-app.MapGet("/api/{repo}/guards", (string repo, string snapshot, string id, ScanService scans, Catalog db) =>
-    scans.Guards(db.Find(repo), snapshot, id));
-app.MapGet("/api/{repo}/lineage", (string repo, string snapshot, ScanService scans, Catalog db) =>
-    DatabaseLineage.Resolve(scans.Require(db.Find(repo), snapshot).Graph.Store));
-app.MapPost("/api/{repo}/notes", (string repo, Note note, Catalog db) =>
-{
-    db.Annotate(db.Find(repo).Id, note);
-    return Results.NoContent();
-});
-app.MapPost("/api/{repo}/reports", (string repo, ReportInput input, ScanService scans, Catalog db) =>
-{
-    var snapshot = scans.Require(db.Find(repo), input.Snapshot);
-    var run = TrxReader.Read(input.Xml, snapshot.Graph, input.Confirmed ? snapshot.Fingerprint : null,
-        input.Confirmed ? "TRX · user-confirmed version" : "TRX · unverified version");
-    db.Record(repo, run);
-    return new { matched = run.Results.Count, run.Unmatched };
-});
+app.MapWorkspaces();
+app.MapAnalysis();
+app.MapNavigation();
+app.MapTestEvidence();
 app.Run();
-
-record SpaceInput(string Name);
-record RepoInput(string Workspace, string Path);
-record ReportInput(string Xml, string Snapshot, bool Confirmed);

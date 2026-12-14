@@ -1,6 +1,6 @@
-using Graph.Core;
+using Graph.Domain;
 using Graph.Core.Analysis;
-using Graph.Core.Repositories;
+using Graph.Infrastructure.Repositories;
 using Xunit;
 
 namespace Graph.Tests;
@@ -24,6 +24,10 @@ public class AnalyzerTests
             graph.Links.Where(e => e.From == analyze.Id).Select(e => names[e.To]));
         Assert.Contains(graph.Nodes, n => n.Kind == "package" && n.Name == "xunit");
         Assert.Contains(graph.Links, e => e.Kind == "uses" && e.To.StartsWith("pkg:Microsoft.CodeAnalysis.CSharp@"));
+        var view = Assert.Single(graph.Nodes, n => n.Endpoint == "GET /api/{repo}/view");
+        var open = graph.Nodes.Single(n => n.Detail == "OpenRepository" && n.Name == "Handle");
+        Assert.Contains(graph.Links, e => e.From == view.Id && e.To == open.Id && e.Kind == "calls");
+        Assert.DoesNotContain(graph.Links, e => e.To == open.Id && e.From != view.Id && e.Kind == "calls");
     }
 
     /// <summary>Resolves overloaded methods</summary>

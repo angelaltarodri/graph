@@ -1,31 +1,11 @@
+using Graph.Domain;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-namespace Graph.Core.Analysis;
+namespace Graph.Core.Analysis.MediatR;
 
-internal static class FrameworkEvidence
+internal static class MediatorDispatch
 {
-    private static readonly HashSet<string> Verbs = ["Get", "Post", "Put", "Delete", "Patch", "Head", "Options"];
-
-    // Only literal route templates are displayed. Never evaluate attributes or application code.
-    public static string? Endpoint(MethodDeclarationSyntax method, INamedTypeSymbol owner)
-    {
-        if (!owner.Name.EndsWith("Controller", StringComparison.Ordinal)) return null;
-        var attributes = method.AttributeLists.SelectMany(a => a.Attributes);
-        static string Name(AttributeSyntax attribute) => attribute.Name.ToString().Split('.').Last().Replace("Attribute", "");
-        static string? Path(AttributeSyntax? attribute) => attribute?.ArgumentList?.Arguments.FirstOrDefault()?.Expression
-            is LiteralExpressionSyntax arg && arg.Token.Value is string text ? text : null;
-        var http = attributes.FirstOrDefault(a => Name(a) is ['H', 't', 't', 'p', .. var verb] && Verbs.Contains(verb));
-        if (http == null) return null;
-        var prefix = Path((method.Parent as ClassDeclarationSyntax)?.AttributeLists.SelectMany(a => a.Attributes)
-            .FirstOrDefault(a => Name(a) == "Route"));
-        var suffix = Path(http) ?? Path(attributes.FirstOrDefault(a => Name(a) == "Route"));
-        var route = suffix?.StartsWith('/') == true || suffix?.StartsWith("~/") == true
-            ? suffix.TrimStart('~') : (prefix ?? "") + "/" + suffix;
-        return Name(http)[4..].ToUpperInvariant() + " /" + route.Trim('/')
-            .Replace("[controller]", owner.Name[..^10]).Replace("[action]", method.Identifier.ValueText);
-    }
-
     private static string RequestKey(ITypeSymbol type) =>
         type.ContainingAssembly?.Identity.Name + ":" + type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
 

@@ -1,4 +1,4 @@
-using Graph.Core;
+using Graph.Domain;
 using Graph.Core.Analysis;
 using Microsoft.CodeAnalysis;
 using Xunit;

@@ -6,6 +6,7 @@ Each card owns its metadata. Work states are idea, planned, active, blocked, val
 
 ## Current validation and foundations
 
+- [GRAPH-019 · Portability and Business Flow](GRAPH-019.md)
 - [GRAPH-002 · Large backend validation](GRAPH-002.md)
 - [GRAPH-003 · Analysis profiles and diagnostics](GRAPH-003.md)
 - [GRAPH-001 · Local C# explorer MVP](GRAPH-001.md)

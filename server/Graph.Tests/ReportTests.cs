@@ -1,4 +1,4 @@
-using Graph.Core;
+using Graph.Domain;
 using Graph.Core.Testing;
 using Xunit;
 

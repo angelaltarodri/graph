@@ -8,21 +8,29 @@
 | --- | --- | --- |
 | Angular client | [app.ts](../client/src/app.ts) | Repository state, navigation, comparison, notes, and source viewer |
 | Graph projection | [model.ts](../client/src/model.ts) and [canvas.ts](../client/src/canvas.ts) | Visible nodes, SVG paths, zoom, test states, and differences |
-| ASP.NET Core | [Program.cs](../server/Graph.Api/Program.cs) | Loopback HTTP API, static Angular files, and fingerprint command |
-| Scan lifecycle | [ScanService.cs](../server/Graph.Api/ScanService.cs) and [RepositoryMonitor.cs](../server/Graph.Api/RepositoryMonitor.cs) | Snapshot reuse, file notifications, and stamped reports |
-| Storage | [Catalog.cs](../server/Graph.Api/Storage/Catalog.cs) | SQLite workspaces, repositories, snapshots, notes, and runs |
-| Source acquisition | [SourceReader.cs](../server/Graph.Core/Repositories/SourceReader.cs) | Local files, branches, commit trees, and blobs |
+| Entry point navigation | [entry-points.ts](../client/src/features/navigation/entry-points.ts) | Route grouping, reverse handler lookup and initial focus |
+| ASP.NET Core | [Program.cs](../server/Graph.Api/Program.cs) and [features](../server/Graph.Api/Features) | Loopback HTTP API, static Angular files, and fingerprint command |
+| Domain | [Model.cs](../server/Graph.Domain/Model.cs) | Portable declarations, evidence, source identities and test records |
+| Scan lifecycle | [ScanService.cs](../server/Graph.Api/Features/Analysis/ScanService.cs) and [RepositoryMonitor.cs](../server/Graph.Infrastructure/Repositories/RepositoryMonitor.cs) | Snapshot reuse, file notifications, and stamped reports |
+| Storage | [Catalog.cs](../server/Graph.Infrastructure/Storage/Catalog.cs) | SQLite workspaces, repositories, snapshots, notes, and runs |
+| Source acquisition | [SourceReader.cs](../server/Graph.Infrastructure/Repositories/SourceReader.cs) | Local files, branches, commit trees, and blobs |
 | Roslyn | [GraphAnalyzer.cs](../server/Graph.Core/Analysis/GraphAnalyzer.cs) | Declaration and invocation resolution |
 | Incremental updates | [AnalysisSession.cs](../server/Graph.Core/Analysis/AnalysisSession.cs) | Change classification, compilation reuse and invalidation |
-| Request flow | [FrameworkEvidence.cs](../server/Graph.Core/Analysis/FrameworkEvidence.cs) and [GuardReader.cs](../server/Graph.Core/Analysis/GuardReader.cs) | Controller attributes, inferred dispatch and source-backed branch checks |
-| Database lineage | [DatabaseLineage.cs](../server/Graph.Core/Analysis/DatabaseLineage.cs), [projection](../client/src/lineage-model.ts) and [view](../client/src/lineage.ts) | Explicit EF Core mappings, foreign keys, access sites, local conditions and save calls |
+| Request flow | [HttpRoutes.cs](../server/Graph.Core/Analysis/AspNetCore/HttpRoutes.cs), [MediatorDispatch.cs](../server/Graph.Core/Analysis/MediatR/MediatorDispatch.cs) and [GuardReader.cs](../server/Graph.Core/Analysis/GuardReader.cs) | Controller actions, inline routes, inferred dispatch and source-backed branch checks |
+| Database lineage | [DatabaseLineage.cs](../server/Graph.Domain/DatabaseLineage.cs), [projection](../client/src/lineage-model.ts) and [view](../client/src/lineage.ts) | Explicit EF Core mappings, foreign keys, access sites, local conditions and save calls |
 | Project metadata | [ProjectReader.cs](../server/Graph.Core/Analysis/ProjectReader.cs) and [PackageMetadata.cs](../server/Graph.Core/Analysis/PackageMetadata.cs) | Project references and optional NuGet compile assets |
 | Test analysis | [TestDiscovery.cs](../server/Graph.Core/Testing/TestDiscovery.cs) and [TrxReader.cs](../server/Graph.Core/Testing/TrxReader.cs) | Test labels, assertion patterns and evidence |
+
+## Dependency boundaries
+
+Graph.Domain owns the graph and resolves database observations without Roslyn, ASP.NET Core or SQLite. Graph.Core translates C# syntax and symbols into those records. Graph.Infrastructure reads local inputs, watches directories and stores snapshots. The two adapters depend on the domain independently. [Architecture checks](../server/Graph.Tests/ArchitectureTests.cs) inspect assembly references, exercise evidence without a compiler and load a saved version without a checkout.
+
+Graph.Api wires the modules together. [OpenRepository](../server/Graph.Api/Features/Analysis/OpenRepository.cs) coordinates scans, cache reuse and [report import](../server/Graph.Api/Features/TestEvidence/ReportImporter.cs) behind the existing view route. Opening the working directory can still create a snapshot or import results. [SnapshotReader](../server/Graph.Api/Features/Navigation/SnapshotReader.cs) serves source, guards and lineage from an existing version without running a scan. The UI keeps the selected method when available and otherwise chooses a connected route, another route, a method or the project structure.
 
 ## Snapshot lifecycle
 
 1. The default workspace points to the source tree two directories above the API content root. The app registers a filesystem watcher when a repository is opened. The client polls a change counter every 400 ms while visible. A dialog pauses refresh. Open details display a prompt so unsaved notes can be saved first.
-2. The reader applies the [repository profile](../server/Graph.Core/Repositories/AnalysisProfile.cs) before reading file contents. Paths with a `Migrations` segment or a segment ending in `.Migrations` and files ending in `ModelSnapshot.cs` are excluded for every profile. Git snapshots use local objects through `ls-tree` and `cat-file`. The version menu lists local and remote-tracking branches, the latest 40 commits reachable from HEAD, and up to 60 saved snapshots. No fetch or checkout is required.
+2. The reader applies the [repository profile](../server/Graph.Infrastructure/Repositories/AnalysisProfile.cs) before reading file contents. Paths with a `Migrations` segment or a segment ending in `.Migrations` and files ending in `ModelSnapshot.cs` are excluded for every profile. Git snapshots use local objects through `ls-tree` and `cat-file`. The version menu lists local and remote-tracking branches, the latest 40 commits reachable from HEAD, and up to 60 saved snapshots. No fetch or checkout is required.
 3. The source fingerprint uses SHA-256 over sorted relative file paths and decoded file contents. Snapshot IDs also include the profile key, analyzer revision, restore manifest signature, branch and commit. The scanner reuses exact snapshots. On changed input, [incremental analysis](architecture/analysis-pipeline.md#incremental-analysis) can reuse unchanged file evidence and working-tree compilations.
 4. The analyzer builds a compilation per project, using in-memory project references. It assigns physical files to the nearest project directory, handles a subset of unconditional `Compile Include` and `Remove` items and recognizes SDK `InternalsVisibleTo` declarations. A linked source can contribute to several compilations while keeping one physical file node. Package metadata reads the first restore target in an existing local `obj/project.assets.json` and available compile assemblies from the NuGet cache. Binding can use dependencies inherited through project references. The package nodes represent direct references. Historical analysis can have incomplete package evidence when local metadata differs from that revision.
 5. A snapshot stores source text and graph data together in a compressed SQLite record. The UI receives graph metadata first and requests source by repository, snapshot and node ID. Notes are keyed by repository and node ID. A stored source hash signals possible annotation drift. A changed identity can leave the old note attached only to historical nodes.
@@ -30,7 +38,7 @@
 
 ## Database lineage
 
-During method analysis, `StoreReader` inspects typed EF Core receivers, including `DbSet<T>`, `Set<T>()`, context calls and entity configuration builders. It recognizes constant table names with optional schemas, selected fluent relationships, query chains, simple navigation projections and writes. Inference for assignments to tracked or added entities is local to a method. It skips explicit no-tracking chains for tracked updates. It cannot evaluate global tracking options, follow arbitrary aliases or establish which entity state reaches a save.
+During method analysis, [EfCoreReader](../server/Graph.Core/Analysis/EntityFrameworkCore/EfCoreReader.cs) inspects typed EF Core receivers, including `DbSet<T>`, `Set<T>()`, context calls and entity configuration builders. It recognizes constant table names with optional schemas, selected fluent relationships, query chains, simple navigation projections and writes. Inference for assignments to tracked or added entities is local to a method. It skips explicit no-tracking chains for tracked updates. It cannot evaluate global tracking options, follow arbitrary aliases or establish which entity state reaches a save.
 
 The API resolves [stored observations](architecture/graph-model.md#database-evidence) on demand via `GET /api/{repo}/lineage?snapshot={id}`. The response contains `tables`, `accesses`, `keys`, `saves` and `unmapped`. The initial map response stays independent of this payload. The client groups evidence by operation or by mapped entity and uses the same snapshot for source navigation. The [walkthrough](user-guide.md#explore-database-lineage) explains the controls and [EXP-004](experiments/EXP-004.md) records the checks. No application database connection is required.
 
@@ -50,9 +58,10 @@ From the Graph root, run the backend and client checks.
 npm test --prefix client
 node --test scripts/check-docs.test.mjs
 node scripts/check-docs.mjs
+node scripts/check-templates.mjs
 ```
 
-The documentation check covers local links, headings, work IDs, dependency cycles and selected closure rules. It cannot establish that prose still describes the implementation, verify external links or detect private content in screenshots.
+The documentation check covers local links, headings, work IDs, dependency cycles and selected closure rules. It cannot establish that prose still describes the implementation, verify external links or detect private content in screenshots. The [template check](../scripts/check-templates.mjs) generates two disposable .NET 9 Web API examples with restore disabled, starts the built Graph API on loopback and verifies routes, source lines and unchanged fixture contents. See [EXP-005](experiments/EXP-005.md).
 
 For browser checks, start Graph at its default address. In a second terminal run the following commands. The scripts use Playwright Core with a local Chrome installation. Set `CHROME_BIN` if Chrome is elsewhere.
 
@@ -65,6 +74,6 @@ The first script expects the self-analysis and passing Graph reports. It verifie
 
 ## Extending the MVP
 
-For a new relationship, retain the declaring node, target identity, relation kind and evidence line. Update [the model](../server/Graph.Core/Model.cs), the appropriate extractor, the client projection and the explanation in the inspector. Increment the analyzer version when extraction semantics change. Add a small fixture and a regression assertion before relying on the new relationship.
+For a new relationship, retain the declaring node, target identity, relation kind and evidence line. Update [the model](../server/Graph.Domain/Model.cs), the appropriate extractor, the client projection and the explanation in the inspector. Increment the analyzer version when extraction semantics change. Add a small fixture and a regression assertion before relying on the new relationship.
 
 The MVP deliberately avoids evaluating arbitrary build targets. Conditional compilation, linked files, custom SDK conventions, source generation, reflection, dynamic calls and runtime dependency injection can change real behavior. GitHub webhooks, multi-repository call resolution, runtime tracing, semantic formula matching, and failure simulation are outside this release.

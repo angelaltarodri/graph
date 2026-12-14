@@ -1,3 +1,4 @@
+using Graph.Domain;
 using System.Xml.Linq;
 
 namespace Graph.Core.Analysis;

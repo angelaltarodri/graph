@@ -1,4 +1,4 @@
-using Graph.Core;
+using Graph.Domain;
 using Graph.Core.Analysis;
 using System.Text.Json;
 using Xunit;

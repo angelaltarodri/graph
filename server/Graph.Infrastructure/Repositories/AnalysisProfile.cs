@@ -1,4 +1,5 @@
-namespace Graph.Core.Repositories;
+using Graph.Domain;
+namespace Graph.Infrastructure.Repositories;
 
 /// <summary>Selection is evaluated before reading the contents of local or Git files.</summary>
 public sealed record AnalysisProfile(string Mode, string[] Exclude)

@@ -1,7 +1,8 @@
+using Graph.Domain;
 using System.Diagnostics;
 using System.Text;
 
-namespace Graph.Core.Repositories;
+namespace Graph.Infrastructure.Repositories;
 
 // Reading a project never evaluates MSBuild targets, loads its assemblies or changes the Git checkout.
 public static class SourceReader

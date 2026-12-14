@@ -1,6 +1,6 @@
 # Graph model and invariants
 
-[Domain records](../../server/Graph.Core/Model.cs) · [Storage records](../../server/Graph.Api/Storage/Catalog.cs) · [Projection](../../client/src/model.ts)
+[Domain records](../../server/Graph.Domain/Model.cs) · [Storage records](../../server/Graph.Infrastructure/Storage/Catalog.cs) · [Projection](../../client/src/model.ts)
 
 - A workspace groups registered repository roots. The same folder registered in two workspaces has distinct note and snapshot namespaces.
 - A node has a kind and identifier. Project, folder, file, type, method, test and package nodes form overlapping views. Parent IDs carry containment. Links preserve their source line and kind. See [the relationship legend](../reading-the-map.md).
@@ -10,6 +10,6 @@
 
 ## Database evidence
 
-The snapshot stores [mapping and access observations](../../server/Graph.Core/Analysis/DatabaseLineage.cs) by owning method, source line and entity identity. The identity combines the declaring assembly name with the qualified CLR type. Each entity must have one distinct explicit table name to enter the projection. Two types can map to the same physical table. Counts describe mapped entities, and each has its own evidence.
+The snapshot stores [mapping and access observations](../../server/Graph.Domain/DatabaseLineage.cs) by owning method, source line and entity identity. The identity combines the declaring assembly name with the qualified CLR type. Each entity must have one distinct explicit table name to enter the projection. Two types can map to the same physical table. Counts describe mapped entities, and each has its own evidence.
 
 Read sites, direct mutations, inferred changes to related or tracked objects and save calls are independent observations. Enclosing conditions describe source context. A save call alone establishes neither a transaction boundary nor a successful write. A foreign key requires explicit model configuration and mapped endpoints. Sharing a call path adds no schema relationship.

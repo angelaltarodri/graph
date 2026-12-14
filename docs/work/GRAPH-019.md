@@ -1,0 +1,24 @@
+---
+{"id":"GRAPH-019","status":"active","parent":null,"depends_on":["GRAPH-005"],"branch":"main","delivery":"worktree","updated":"2026-12-14"}
+---
+# GRAPH-019 · Portability and Business Flow
+
+## Outcome
+
+A developer can select an operation in an unfamiliar application, follow a short explanation of its decisions and effects and open the exact source for each step. The default analysis must work without repository-specific configuration. Unresolved evidence stays visible.
+
+## Delivery milestones
+
+1. **Portability checks**. Verify equivalent semantics under renamed symbols and reorganized sources. Include unrelated code with misleading names and a real self-analysis. Apply the local backend and Graph development skills without making either a build dependency.
+2. **Architecture**. Separate the portable evidence model from compiler, HTTP and storage dependencies. Keep framework recognition in adapters, separate snapshot reads from scan work, and test boundaries and UI navigation independently.
+3. **Control flow**. Reconstruct order, conditions, joins, loops and early exits within selected operations. Exercise helpers and inferred dispatch. Retain incomplete paths and verify incremental parity.
+4. **Business Flow**. Show a readable sequence with collapsible decisions, source links, effects and related test evidence. Verify the same view on independent operations. Avoid claiming a transaction outcome from save sites.
+5. **Scenario selection**. Let a developer supply request values and assumptions about stored state. Highlight reachable paths, preserve unknown alternatives and explain each exclusion. Include explicit values, defaults and rejection cases.
+
+This is a delivery estimate. Runtime observations, complete [failure modeling](GRAPH-008.md) and [TypeScript support](GRAPH-018.md) have separate acceptance criteria.
+
+## Evidence and next step
+
+Milestones 1 and 2 are implemented and validated locally. See [the portability study](../experiments/EXP-005.md) and [dependency boundaries](../technical-guide.md#dependency-boundaries). The local skills are optional developer guidance. The checks run from the repository.
+
+Next, implement milestone 3 for selected methods with success, validation failure and fallback branches. Keep the original source line for every branch. Test a helper call, a repeated call and an early return across two independent examples. The current call graph and database projection remain separate from this planned ordered view.

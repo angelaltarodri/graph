@@ -1,6 +1,6 @@
-using Graph.Api.Storage;
+using Graph.Infrastructure.Storage;
 using Graph.Core.Analysis;
-using Graph.Core.Repositories;
+using Graph.Infrastructure.Repositories;
 using Xunit;
 
 namespace Graph.Tests;

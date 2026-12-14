@@ -6,6 +6,7 @@
 | [EXP-002](EXP-002.md) | Can a large .NET backend be scanned and navigated on a developer laptop? |
 | [EXP-003](EXP-003.md) | Can a small edit appear in under five seconds with identical results to a full analysis? |
 | [EXP-004](EXP-004.md) | Can a developer trace conditional EF Core writes from an API action and navigate back from a mapped table? |
+| [EXP-005](EXP-005.md) | Do equivalent operations survive changes to names, frameworks and repository structure? |
 
 ## Protocol
 

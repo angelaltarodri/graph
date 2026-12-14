@@ -13,7 +13,7 @@ Use Bash with .NET SDK 9, Node.js 22.16 and npm. From the project root, run the 
 ./graph start
 ```
 
-Open [Graph on this computer](http://127.0.0.1:5178). Select **Analyze**, follow **Tested by** to **Links calls across Graph projects**, and choose **View source** to inspect the actual assertions. The Tests tab includes the results of the first command.
+Open [Graph on this computer](http://127.0.0.1:5178). Search for `GraphAnalyzer.Analyze`, select the method and follow **Tested by** to **Links calls across Graph projects**. Choose **View source** to inspect the actual assertions. The Tests tab includes the results of the first command.
 
 ## Manuals
 

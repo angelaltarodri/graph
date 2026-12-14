@@ -4,7 +4,7 @@
 
 ## Follow a real call
 
-Graph opens on its own C# analyzer. The three projects are the API, the analysis library, and the test suite.
+On first launch, Graph opens its own backend. It includes the API, domain model, analysis library, infrastructure and tests. The initial focus follows detected entry points. You can always search for a method directly.
 
 ![Graph analyzing its own C# code](images/map.png)
 
@@ -20,7 +20,9 @@ For the physical layout, choose **Structure** or select a project, folder, file,
 
 ## Start with an API operation
 
-1. Open a backend with attributed controller actions. In **Entry points**, expand a controller and select an HTTP action. The search box accepts a route, a method name, a qualified symbol or a generated label. Use **Files** for the project tree.
+![Graph showing its own repository view route and the calls inside its handler](images/entry-points.png)
+
+1. Open **Entry points** and expand a controller or a Minimal API source file. In Graph itself, choose **Analysis/Endpoints.cs** and **GET /api/{repo}/view**. Follow **OpenRepository.Handle** to see how Graph opens a version. The search box also accepts a route, a method name, a qualified symbol or a generated label. Choose **Files** for the project tree.
 2. Read the desktop call graph from left to right. The dark card is the focus. The incoming column can contain callers and tests. The outgoing column shows selected targets. Counts such as **4 of 16** indicate how many distinct neighbors are currently visible. Compact mode on a phone uses a vertical layout.
 3. A purple **inferred** link identifies a possible request-to-handler route through MediatR. Click the label to see the evidence, then the source line. Check registrations separately. Multiple candidates are marked **possible**.
 4. Select the handler. Check its declaring class and method in the side panel. **Filter connections** narrows large lists by name, path or relationship. Choose a connection to follow it, or a line number to inspect the caller.

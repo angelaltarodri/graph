@@ -3,6 +3,7 @@ import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer } from '@angular/platform-browser';
 import { LucideAngularModule } from 'lucide-angular';
+import { indexEntryPoints, EntryGroup } from './features/navigation/entry-points';
 import { Canvas } from './canvas';
 import { LineageView } from './lineage';
 import { api } from './api';
@@ -47,7 +48,6 @@ type Dialog =
 type Item = { v: Vertex; depth: number };
 type Relation = { v: Vertex; e: Edge; inbound: boolean; lines: number[]; role: string };
 type Guard = { line: number; condition: string; action: string; field?: string };
-type Controller = { id: string; title: string; endpoints: Vertex[] };
 const q = encodeURIComponent;
 @Component({
   selector: 'graph-root',
@@ -105,12 +105,13 @@ export class App {
         );
   }
   relationGroups: { name: string; items: Relation[] }[] = [];
-  controllers: Controller[] = [];
+  controllers: EntryGroup[] = [];
   entries = false;
   openController = '';
   activeEndpoint = '';
   context = context;
   inferred = inferred;
+  private firstMethod?: Vertex;
   private byHandler = new Map<string, string>();
   private callFocus?: Vertex;
   private checking = false;
@@ -280,6 +281,8 @@ export class App {
     this.repo = r;
     this.callFocus = undefined;
     this.controllers = [];
+    this.firstMethod = undefined;
+    this.byHandler.clear();
     this.entries = false;
     this.openController = '';
     this.activeEndpoint = '';
@@ -373,36 +376,19 @@ export class App {
     }
   }
   indexEndpoints(s: Snapshot) {
-    const groups = new Map<string, Controller>();
-    for (const v of s.nodes) {
-      if (!v.endpoint) continue;
-      const id = v.parent || v.path;
-      if (!groups.has(id))
-        groups.set(id, { id, title: words(v.detail.replace(/Controller$/, '')), endpoints: [] });
-      groups.get(id)!.endpoints.push(v);
-    }
-    this.controllers = [...groups.values()].sort((a, b) => a.title.localeCompare(b.title));
-    this.byHandler.clear();
-    for (const e of s.links)
-      if (e.kind === 'dispatch' && this.nodes.get(e.from)?.endpoint && !this.byHandler.has(e.to))
-        this.byHandler.set(e.to, e.from);
-    if (!this.focus) this.entries = this.controllers.length > 0;
-    if (!groups.size) this.entries = false;
+    const index = indexEntryPoints(s.nodes, s.links);
+    this.controllers = index.groups.map((group) => ({
+      ...group,
+      title: group.id === group.endpoints[0].path ? group.title : words(group.title),
+    }));
+    this.byHandler = index.byHandler;
+    this.firstMethod = index.first;
+    if (!this.focus || !this.controllers.length) this.entries = this.controllers.length > 0;
   }
   bestFocus() {
     const s = this.s!;
     if (this.callFocus && this.nodes.has(this.callFocus.id)) return this.nodes.get(this.callFocus.id);
-    const preferred = s.nodes.find((v) => v.name === 'Analyze' && v.detail === 'GraphAnalyzer');
-    if (preferred) return preferred;
-    const endpoints = this.controllers.flatMap((c) => c.endpoints);
-    const connected = new Set(this.byHandler.values());
-    const entry = endpoints.find((v) => connected.has(v.id)) || endpoints[0];
-    if (entry) return entry;
-    const sources = new Set(s.links.filter((e) => e.kind === 'calls').map((e) => e.from));
-    const first =
-      s.nodes.find((v) => v.kind === 'method' && sources.has(v.id) && v.name !== v.detail) ||
-      s.nodes.find((v) => v.kind === 'method');
-    if (first) return first;
+    if (this.firstMethod) return this.firstMethod;
     this.mode = 'structure';
     return s.nodes[0];
   }

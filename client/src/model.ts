@@ -342,7 +342,7 @@ export function words(name: string) {
 }
 
 export function label(v: Vertex) {
-  if (v.endpoint) return words(v.name);
+  if (v.endpoint) return v.name.startsWith('/') ? v.name : words(v.name);
   if (v.handles && v.name === 'Handle') {
     const request = v.handles
       .split(/[.:]/)

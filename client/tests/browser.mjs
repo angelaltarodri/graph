@@ -32,6 +32,13 @@ try {
   };
   const click = (text) => page.getByText(text, { exact: true }).first().click();
   await page.locator('.central').waitFor();
+  await page.locator('.endpoint.chosen').waitFor();
+  await page.getByTitle('GET /api/{repo}/view', { exact: true }).first().click();
+  await page.locator('.central .body').filter({ hasText: '/api/{repo}/view' }).waitFor();
+  await shot('entry-points');
+  await page.locator('#search').fill('GraphAnalyzer.Analyze');
+  await page.locator('.tree-row[title*="GraphAnalyzer.Analyze · "]').first().click();
+  await page.locator('.central .body').filter({ hasText: 'Analyze' }).waitFor();
   await shot('map');
   const board = page.locator('.board');
   const matrix = () =>

@@ -1,6 +1,4 @@
-using Graph.Core.Repositories;
-
-namespace Graph.Api;
+namespace Graph.Infrastructure.Repositories;
 
 // One watcher per open root. A version counter lets the browser coalesce bursts of editor events.
 public sealed class RepositoryMonitor : IDisposable

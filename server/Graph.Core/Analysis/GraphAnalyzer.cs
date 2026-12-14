@@ -1,3 +1,7 @@
+using Graph.Domain;
+using Graph.Core.Analysis.EntityFrameworkCore;
+using Graph.Core.Analysis.MediatR;
+using Graph.Core.Analysis.AspNetCore;
 using Graph.Core.Testing;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -34,6 +38,7 @@ public sealed class GraphAnalyzer
     {
         public string Path { get; } = path;
         public List<(Node Node, SyntaxNode Body, SemanticModel Model)> Bodies { get; } = [];
+        public HashSet<SyntaxNode> Handlers { get; } = [];
         public List<Link> Links { get; } = [];
         public List<DispatchSite> Sites { get; } = [];
         public List<StoreFact> Store { get; } = [];
@@ -118,17 +123,30 @@ public sealed class GraphAnalyzer
                             name, id, symbol.ContainingType.ToDisplayString() + "." + symbol.Name, scenario);
                         if (scenario != null) node = node with { Checks = TestDiscovery.Assertions(method) };
                         if (method is MethodDeclarationSyntax declaration)
-                            node = node with { Endpoint = FrameworkEvidence.Endpoint(declaration, symbol.ContainingType),
-                                Handles = FrameworkEvidence.Handler(symbol) };
+                            node = node with { Endpoint = HttpRoutes.Action(declaration, symbol.ContainingType, model),
+                                Handles = MediatorDispatch.Handler(symbol) };
                         graph.Nodes.Add(node);
                         calls.Bodies.Add((node, method, model));
                     }
                 }
                 var top = root.ChildNodes().OfType<GlobalStatementSyntax>().ToList();
-                if (top.Count == 0) continue;
-                var main = At(root, path + "#main", "method", "Main", "Program", path);
-                graph.Nodes.Add(main);
-                foreach (var statement in top) calls.Bodies.Add((main, statement, model));
+                if (top.Count > 0)
+                {
+                    var main = At(root, path + "#main", "method", "Main", "Program", path);
+                    graph.Nodes.Add(main);
+                    foreach (var statement in top) calls.Bodies.Add((main, statement, model));
+                }
+                var routeIds = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var (endpoint, handler) in HttpRoutes.InlineHandlers(root, model))
+                {
+                    var id = $"{path}#http:{endpoint}";
+                    if (!routeIds.Add(id)) id += ":" + handler.SpanStart;
+                    var route = At(handler, id, "method", endpoint[(endpoint.IndexOf(' ') + 1)..],
+                        "Minimal API", path, endpoint) with { Endpoint = endpoint };
+                    graph.Nodes.Add(route);
+                    calls.Handlers.Add(handler);
+                    calls.Bodies.Add((route, handler, model));
+                }
             }
         }
         foreach (var alias in aliases)
@@ -197,15 +215,17 @@ public sealed class GraphAnalyzer
                 (graph.Unresolved.GetValueOrDefault(file.Path) ?? []).Select(line =>
                     $"Unresolved call · {file.Path} · L{line}")).Take(10));
         }
-        FrameworkEvidence.Connect(graph);
+        MediatorDispatch.Connect(graph);
     }
 
     private static void ResolveFile(Index index, CodeGraph graph, FileCalls file)
     {
         foreach (var (node, body, model) in file.Bodies)
         {
-            StoreReader.Observe(node, body, model, graph.Store);
-            foreach (var call in body.DescendantNodes().Where(s => s is InvocationExpressionSyntax or BaseObjectCreationExpressionSyntax))
+            Func<SyntaxNode, bool>? descend = file.Handlers.Count == 0 ? null :
+                child => child == body || !file.Handlers.Contains(child);
+            EfCoreReader.Observe(node, body, model, graph.Store, descend);
+            foreach (var call in body.DescendantNodes(descend).Where(s => s is InvocationExpressionSyntax or BaseObjectCreationExpressionSyntax))
             {
                 if (model.GetSymbolInfo(call).Symbol is not IMethodSymbol target)
                 {
@@ -215,7 +235,7 @@ public sealed class GraphAnalyzer
                     lines.Add(call.GetLocation().GetLineSpan().StartLinePosition.Line + 1);
                     continue;
                 }
-                FrameworkEvidence.ObserveSend(model, call, target, node, graph);
+                MediatorDispatch.ObserveSend(model, call, target, node, graph);
                 if (!index.Methods.TryGetValue(SymbolKey(target), out var to))
                 {
                     if (target.ContainingAssembly is { } assembly && index.PackageOwners.TryGetValue(model.Compilation.Assembly.Name, out var owners)

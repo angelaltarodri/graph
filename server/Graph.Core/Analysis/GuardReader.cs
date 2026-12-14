@@ -1,3 +1,4 @@
+using Graph.Domain;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -13,13 +14,14 @@ public static class GuardReader
     {
         if (node.Kind != "method") return [];
         var tree = CSharpSyntaxTree.ParseText(text);
-        var declaration = tree.GetRoot().DescendantNodes().OfType<BaseMethodDeclarationSyntax>()
+        var declaration = tree.GetRoot().DescendantNodes()
+            .Where(n => n is BaseMethodDeclarationSyntax or LambdaExpressionSyntax)
             .FirstOrDefault(m => m.GetLocation().GetLineSpan().StartLinePosition.Line + 1 == node.Line &&
                 Hash.Of(m.ToString()) == node.Hash);
         if (declaration == null) return [];
         var result = new List<Guard>();
-        foreach (var branch in declaration.DescendantNodes(n => n is not AnonymousFunctionExpressionSyntax
-            and not LocalFunctionStatementSyntax).OfType<IfStatementSyntax>())
+        foreach (var branch in declaration.DescendantNodes(n => n == declaration ||
+            n is not AnonymousFunctionExpressionSyntax and not LocalFunctionStatementSyntax).OfType<IfStatementSyntax>())
         {
             var first = branch.Statement is BlockSyntax block ? block.Statements.FirstOrDefault() : branch.Statement;
             string? field = null;

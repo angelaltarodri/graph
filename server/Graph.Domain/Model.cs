@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
 
-namespace Graph.Core;
+namespace Graph.Domain;
 
 public static class Hash
 {
@@ -20,7 +20,7 @@ public record CodeGraph(List<Node> Nodes, List<Link> Links, List<string> Warning
     // Snapshot-only evidence lets a restarted server reuse per-file analysis.
     public Dictionary<string, List<int>> Unresolved { get; init; } = [];
     public List<DispatchSite> Dispatches { get; init; } = [];
-    public List<Analysis.StoreFact> Store { get; init; } = [];
+    public List<StoreFact> Store { get; init; } = [];
 }
 public record Revision(string Value, string Label, string Kind);
 public record SourceSet(Dictionary<string, string> Files, string? Commit, string? Branch)

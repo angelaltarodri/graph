@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Graph.Domain/Graph.Domain.csproj" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.12" />
+  </ItemGroup>
+</Project>

@@ -1,10 +1,10 @@
 using System.IO.Compression;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
-using Graph.Core;
-using Graph.Core.Repositories;
+using Graph.Domain;
+using Graph.Infrastructure.Repositories;
 
-namespace Graph.Api.Storage;
+namespace Graph.Infrastructure.Storage;
 
 public record Repo(string Id, string Workspace, string Name, string Root);
 public record Snapshot(string Id, string Fingerprint, string? Commit, string? Branch, DateTimeOffset At,

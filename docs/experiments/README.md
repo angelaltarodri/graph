@@ -1,0 +1,35 @@
+# Experiments
+
+| Study | Question |
+| --- | --- |
+| [EXP-001](EXP-001.md) | Can Graph explain and verify its own backend? |
+| [EXP-002](EXP-002.md) | Can a large .NET backend be scanned and navigated on a developer laptop? |
+
+## Protocol
+
+Start with a built Angular client and Debug .NET API. Run the commands from Graph's root. The second command uses a trusted local repository with two existing branches. Replace the shell variables with the local sample, a known unique method name, and two branch names. Keep the raw output private.
+
+```bash
+./graph build
+./graph test
+mkdir -p docs/private
+node client/tests/benchmark.mjs > docs/private/self.json
+node client/tests/benchmark.mjs "$TARGET_ROOT" "$PROBE_METHOD" "$BASE" "$TARGET" > docs/private/large.json
+```
+
+[The measurement script](../../client/tests/benchmark.mjs) starts a fresh API process and temporary SQLite catalog on loopback port 5198. It reads the working directory first. It does not execute the target's code. The timer for the first HTTP view includes source acquisition, analysis, storage, serialization and JSON parsing after startup. The server reports analyzer time separately. The snapshot byte count is the compressed SQLite value. Input bytes count decoded C# text re-encoded as UTF-8. Disk sizes and metadata can differ.
+
+Peak memory is the largest server RSS sampled with ps approximately every 200 ms through the first response. It excludes Chrome and may miss short spikes. The harness stops a scan exceeding 12 GB of sampled RSS or the HTTP timeout. A fresh catalog does not guarantee a cold operating system cache.
+
+Reopening measures three repeated working-directory requests with the same fingerprint. The browser load includes initial navigation, a cached view and two animation frames. Each search and focus sample includes Playwright actions and two frames. The same method is selected three times. The large run also analyzes both branch tips and opens the comparison. Branch timings include prior compiler warm-up. Results are exploratory observations on one machine.
+
+## Edit-to-refresh follow-up
+
+The [workflow test](../../client/tests/workflow.mjs) exercises change detection in a small Git fixture. The timing follow-up uses an isolated copy of the analyzed inputs for each study. Never edit the original checkout for this measurement.
+
+1. Recreate the filtered files in a fresh temporary folder. Include the corresponding existing project restore manifests. Leave out Git metadata and test results. Start a separate Graph process with an empty catalog.
+2. Scan the copy. Check that its source fingerprint and total relationship count match the original. With the map visible, search for a unique class name that yields no results.
+3. Start a timer and append an 82-byte declaration containing that class and one static method to an existing source file. Keep the page visible and allow the watcher and polling loop to refresh the view automatically.
+4. Stop after the new result is visible and two animation frames have elapsed. Confirm the response was a fresh scan, the fingerprint changed and two nodes appeared. Record analyzer time separately. Remove the temporary files and catalog.
+
+The follow-up recorded one observation per sample. The polling phase alone can contribute up to about 2.5 seconds under normal conditions. Git and report costs are absent from this setup. Never check in raw reports, snapshots, source excerpts from the private sample or screenshots of its UI.

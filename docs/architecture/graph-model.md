@@ -1,0 +1,9 @@
+# Graph model and invariants
+
+[Domain records](../../server/Graph.Core/Model.cs) · [Storage records](../../server/Graph.Api/Storage/Catalog.cs) · [Projection](../../client/src/model.ts)
+
+- A workspace groups registered repository roots. The same folder registered in two workspaces has distinct note and snapshot namespaces.
+- A node has a kind and identifier. Project, folder, file, type, method, test and package nodes form overlapping views. Parent IDs carry containment. Links preserve their source line and kind. See [the relationship legend](../reading-the-map.md).
+- A test definition represents a method. A run can carry multiple case outcomes. A test calling a method is evidence of an invocation, not of the business rule asserted. Only matching source fingerprints can produce a current pass.
+- A missing edge expresses a limit of the observations. Framework dispatch, runtime ordering and read/write guarantees require their own evidence. Future inferred edges must preserve provenance and uncertainty.
+- A note is a local overlay. It can change the label in the UI without changing the source or compiler identity.

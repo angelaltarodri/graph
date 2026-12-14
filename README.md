@@ -17,6 +17,8 @@ Open [Graph on this computer](http://127.0.0.1:5178). Select **Analyze**, follow
 
 ## Manuals
 
+[Documentation index](docs/README.md) · [Work items](docs/work/README.md) · [Experiments](docs/experiments/README.md)
+
 | Guide | Use it to |
 | --- | --- |
 | [Installation](docs/installation.md) | Set up, start, stop, and troubleshoot Graph |

@@ -26,6 +26,22 @@ A repository can contain multiple projects. Each repository has a separate graph
 
 Select any card to open its details. Under **Note**, supply a custom label or business context and choose **Save**. The label appears on the map and in search. Notes survive rescans and are local to that repository. If the item changes, review the warning before saving the note again. Clear both fields and save to restore the generated label.
 
+Notes stay in your local catalog. Graph has no user accounts. Anyone using the same instance or opening a copy of the catalog can read them. See [Local data lifecycle](architecture/data-lifecycle.md) for retention and identity details.
+
+## Choose what Graph analyzes
+
+Open **Analysis profile** at the bottom of the sidebar. The button shows the current profile name. Select a profile and choose **Apply and analyze**. Graph saves this preference for the repository and opens the working directory. Future branch and commit scans use the same selection. Older snapshots keep their original scope.
+
+| Profile | Files selected |
+| --- | --- |
+| Application & tests | Includes application and test sources. Start here to explore test evidence. |
+| Application | Skips conventional test paths and files ending in `Tests.cs`. Unusual naming can leave some tests visible. |
+| Custom | Starts with application and tests. Enter files or directories to exclude, one repository-relative path per line, such as `tools` or `src/Legacy`. Omit wildcards and parent directories. |
+
+All profiles skip migration directories and EF model snapshots. The **Tests** switch on the map only changes what you see. Changing the profile can change the source fingerprint used to match test results. Use the same profile on both sides of a comparison.
+
+Click **Live** or the project and method counts to open **Local analysis**. Check the input size, analysis time, stored snapshot size, server memory at return, and any unresolved calls. Memory at return can differ from peak memory. The Tests and Compare lists show up to 100 rows at first. Use **Show more tests** or **Show more changes** to continue.
+
 ## Check what a test verifies
 
 ![Test details showing an English description, assertion categories, execution records, and linked calls](images/test-detail.png)
@@ -43,7 +59,7 @@ For an existing report, select the appropriate version first. Choose **Tests →
 
 ## Compare two versions
 
-![The comparison shows the addition of a regression test for name lookups](images/compare.png)
+![Graph comparing an earlier revision with the working directory](images/compare.png)
 
 1. Choose the target using the version dropdown next to the branch icon. **Working directory** includes edits you have not committed.
 2. Open **Compare** and choose a baseline. Select a branch, recent commit, or saved snapshot. The left side is the base and the right side is the target. Reading a Git revision leaves the checkout unchanged.

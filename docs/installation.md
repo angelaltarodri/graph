@@ -32,7 +32,7 @@ Leave the process running. Press **Ctrl+C** in its terminal to stop. Run `./grap
 
 ## Local data and permissions
 
-Adding a folder reads source, project configuration and local metadata. Graph saves a compressed copy of analyzed files, including uncommitted changes, in SQLite. Hidden directories, common output directories and symbolic links are skipped. A Git ignore rule alone does not exclude files from a working-directory scan. Choose the repository root carefully.
+Adding a folder starts an **Application & tests** scan. Graph reads source, project configuration and local metadata. It saves a compressed copy of analyzed files, including uncommitted changes, in SQLite. Hidden directories, common output directories, symbolic links, migration folders and EF model snapshots are skipped. A Git ignore rule alone does not exclude files from a working-directory scan. Choose the repository root carefully. Later [profile changes](user-guide.md#choose-what-graph-analyzes) leave existing snapshots in place.
 
 Use the launcher only for trusted test targets. Running tests invokes the project's build and test code. To inspect other repositories without executing them, add the folder in Graph and import an existing report.
 

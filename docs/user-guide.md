@@ -28,6 +28,20 @@ For the physical layout, choose **Structure** or select a project, folder, file,
 4. Select the handler. Check its declaring class and method in the side panel. **Filter connections** narrows large lists by name, path or relationship. Choose a connection to follow it, or a line number to inspect the caller.
 5. When available, expand **Guard conditions**. Filter by a field, condition or action. Click a result to open the exact branch. Inspect the surrounding conditions to see which inputs reach it. A helper named `Throw` may have its own logic.
 
+## Follow control flow
+
+Select a method or HTTP action on **Map** and choose **Control flow** in the toolbar, view menu or method details. On Graph itself, open **Analysis/Endpoints.cs → GET /api/{repo}/view** and follow the call to **Open repository**. Each view shows one method.
+
+![A delivery is optional and both paths reach the same insert in the Orders fixture](images/control-flow.png)
+
+1. Choose **Start** to jump to the first step. Click a card to inspect it. The selected step is dark green. Use **View source** to open its original line and **Esc** to return.
+2. Under **Follow a path**, choose an outcome or click its label on the diagram. In the example above, **Yes** creates a delivery. **No** skips to the invoice insert. Both paths reach the same **Join**. **Back** retraces the steps you selected.
+3. Search **Find a step** for an identifier, a phrase or a line such as `L46`. Use Enter or Shift + Enter to move between matches. Searching keeps the surrounding branches visible.
+4. Under **Follow a call**, select a helper or an **Inferred handler**. The arrow beside the method name takes you back to the calling step. **Call graph** shows its neighborhood.
+5. Check **Partial** warnings and open the source for unresolved steps. Older snapshots may lack precise call sites. Reopen the working directory or Git revision to refresh them.
+
+Following a path is a manual exploration of source structure. Read the [control flow legend](reading-the-map.md#reading-control-flow) for the limits of this view.
+
 ## Explore database lineage
 
 Choose a repository that configures tables with EF Core `ToTable`. Graph itself uses SQLite commands, so its own workspace shows an empty lineage view. If you opened a snapshot created before this feature, select **Working directory** or a Git revision to analyze the source again.

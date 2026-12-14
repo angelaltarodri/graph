@@ -21,6 +21,12 @@ public sealed class SnapshotReader(Catalog catalog)
     public DatabaseLineage Lineage(Repo repo, string snapshot) =>
         DatabaseLineage.Resolve(Require(repo, snapshot).Graph.Store);
 
+    public ControlFlow Flow(Repo repo, string snapshot, string id)
+    {
+        var version = Require(repo, snapshot);
+        return ControlFlowReader.Read(version.Graph, version.Files, id);
+    }
+
     private (Node Node, string Text) Declaration(Repo repo, string snapshot, string id)
     {
         var s = Require(repo, snapshot);

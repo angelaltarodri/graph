@@ -147,7 +147,37 @@ try {
   assert.match(await page.locator('.sourcecode .hl').innerText(), /order == null/);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
-  await page.locator('.lineage-shortcut').click();
+  await page.getByTitle('Control flow', { exact: true }).click();
+  await page.locator('.helper').filter({ hasText: 'Inferred handler' }).click();
+  const flow = page.locator('graph-control-flow');
+  const step = (name) => flow.locator('.step').filter({ hasText: name }).first();
+  const follow = (branch) =>
+    flow
+      .locator('.route')
+      .filter({ has: page.getByText(branch, { exact: true }) })
+      .click();
+  await step('order == null').waitFor();
+  await follow('Yes');
+  await flow.locator('.stop').waitFor();
+  await flow.getByTitle('Previous step').click();
+  await flow.getByLabel('Find a step').fill('order.Ship');
+  await flow.locator('.inspector h2').filter({ hasText: 'order.Ship' }).waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: join(tmpdir(), 'graph-control-flow.png'), animations: 'disabled' });
+  await follow('Yes');
+  await flow.locator('.source-link').click();
+  assert.match(await page.locator('.sourcecode .hl').innerText(), /new Delivery/);
+  await page.keyboard.press('Escape');
+  await follow('Next');
+  const joinId = await flow.locator('.step[aria-pressed=true]').getAttribute('data-step');
+  await flow.getByTitle('Previous step').click();
+  await flow.getByTitle('Previous step').click();
+  await follow('No');
+  assert.equal(await flow.locator('.step[aria-pressed=true]').getAttribute('data-step'), joinId);
+  await flow.getByLabel('Back to caller').click();
+  await flow.locator('.helper').filter({ hasText: 'Inferred handler' }).waitFor();
+  await flow.getByTitle('Open call graph').click();
+  await page.getByTitle('Database lineage', { exact: true }).click();
   await page.locator('.flow').waitFor();
   assert.deepEqual(await page.locator('.writes .data-card b').allTextContents(), ['invoices', 'deliveries']);
   await page.evaluate(() => document.fonts.ready);

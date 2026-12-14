@@ -15,4 +15,4 @@ The [navigation study](../experiments/EXP-003.md) followed an attributed endpoin
 
 ## Next step
 
-Investigate registration evidence, enclosing branch conditions and ordering. Keep runtime behavior separate from static candidates.
+See [control flow validation](../experiments/EXP-006.md) for local branch order. Investigate registration evidence and framework pipelines. Keep runtime behavior separate from static candidates.

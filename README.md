@@ -1,6 +1,6 @@
 # Graph
 
-Explore a C# codebase, trace an API operation to its [EF Core tables](docs/user-guide.md#explore-database-lineage), follow a method back to its tests, and compare changes before committing. Graph runs on your machine. The initial workspace points at this checkout.
+Explore a C# codebase, [follow decisions and exits](docs/user-guide.md#follow-control-flow), trace an API operation to its [EF Core tables](docs/user-guide.md#explore-database-lineage), follow a method back to its tests, and compare changes before committing. Graph runs on your machine. The initial workspace points at this checkout.
 
 ![Graph inspecting the analyzer that built this map](docs/images/map.png)
 

@@ -1,5 +1,5 @@
 ---
-{"id":"GRAPH-019","status":"active","parent":null,"depends_on":["GRAPH-005"],"branch":"main","delivery":"worktree","updated":"2026-12-14"}
+{"id":"GRAPH-019","status":"active","parent":null,"depends_on":["GRAPH-005"],"branch":"main","delivery":"integrated","updated":"2026-12-14"}
 ---
 # GRAPH-019 · Portability and Business Flow
 
@@ -21,4 +21,6 @@ This is a delivery estimate. Runtime observations, complete [failure modeling](G
 
 Milestones 1 and 2 are implemented and validated locally. See [the portability study](../experiments/EXP-005.md) and [dependency boundaries](../technical-guide.md#dependency-boundaries). The local skills are optional developer guidance. The checks run from the repository.
 
-Next, implement milestone 3 for selected methods with success, validation failure and fallback branches. Keep the original source line for every branch. Test a helper call, a repeated call and an early return across two independent examples. The current call graph and database projection remain separate from this planned ordered view.
+Milestone 3 provides [statement-level control flow](../user-guide.md#follow-control-flow), with [validation and limits](../experiments/EXP-006.md). The diagram exposes branch choices and call navigation. It does not yet propagate input values or combine multiple methods into a business narrative.
+
+Next, implement milestone 4. Group related technical steps under readable labels, link each group to its evidence and allow expansion of decisions and exits. Check the same projection against independent operations. Keep input-driven path selection in milestone 5.

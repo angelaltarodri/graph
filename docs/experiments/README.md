@@ -7,6 +7,7 @@
 | [EXP-003](EXP-003.md) | Can a small edit appear in under five seconds with identical results to a full analysis? |
 | [EXP-004](EXP-004.md) | Can a developer trace conditional EF Core writes from an API action and navigate back from a mapped table? |
 | [EXP-005](EXP-005.md) | Do equivalent operations survive changes to names, frameworks and repository structure? |
+| [EXP-006](EXP-006.md) | Can a developer follow branches, loops and exits and verify them at their source? |
 
 ## Protocol
 

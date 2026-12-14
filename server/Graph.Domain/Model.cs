@@ -13,8 +13,9 @@ public record Node(string Id, string Kind, string Name, string Detail, string? P
     int Line, int End, string Hash, string? Qualified = null, string? Scenario = null, string[]? Checks = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Endpoint = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Handles = null);
-public record Link(string From, string To, string Kind, int Line);
-public record DispatchSite(string From, string Request, int Line);
+public record Link(string From, string To, string Kind, int Line,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Site = null);
+public record DispatchSite(string From, string Request, int Line, int? Site = null);
 public record CodeGraph(List<Node> Nodes, List<Link> Links, List<string> Warnings)
 {
     // Snapshot-only evidence lets a restarted server reuse per-file analysis.

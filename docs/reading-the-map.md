@@ -30,6 +30,14 @@ The map describes static relationships. The order of cards does not indicate tim
 
 An installed package may be used through extension methods, configuration, generated code, reflection, or an indirect dependency. A missing usage edge alone is insufficient evidence to remove a package. Click **Live** or the project and method counts to see scan diagnostics. Zero warnings only applies to the constructs the analyzer visited.
 
+## Reading control flow
+
+Arrows in **Control flow** show possible next steps within the selected method. A decision has labeled alternatives. Several incoming paths can share a continuation, marked **Join**. A purple dashed arrow returns to a loop. **Return**, **Throw** and **End** finish a local path. The branch count includes decisions, switches and loops. Exit counts describe terminal sites, even when several paths share an exit.
+
+**Throw · inferred** identifies a direct call to a synchronous static helper with a simple body ending in an explicit throw. You can inspect the helper. A matching name alone is insufficient. **Inferred handler** and **Possible handler** retain the distinction between one and several potential dispatch targets.
+
+Conditions stay visible after an assignment even when earlier values could rule out an outcome. Following an arrow never supplies inputs, runs the application or establishes which branches executed. Compound conditions are displayed together. A step may contain multiple calls. Their list is for navigation and cannot establish evaluation order inside the expression. Unsupported transfers such as exception regions and jumps can end a path at **Unresolved**. Implicit exceptions, cleanup, asynchronous scheduling, framework pipelines and transaction outcomes require additional evidence.
+
 ## Reading database lineage
 
 An operation groups access sites by mapped entity. A table view groups sites by the method containing them. The same mapping or method can occur on both sides. Each count describes distinct entries in that column. Expand a card to see multiple source locations.

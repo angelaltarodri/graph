@@ -10,6 +10,8 @@ internal static class Endpoints
             reader.Source(db.Find(repo), snapshot, id));
         app.MapGet("/api/{repo}/guards", (string repo, string snapshot, string id, SnapshotReader reader, Catalog db) =>
             reader.Guards(db.Find(repo), snapshot, id));
+        app.MapGet("/api/{repo}/control-flow", (string repo, string snapshot, string id, SnapshotReader reader, Catalog db) =>
+            reader.Flow(db.Find(repo), snapshot, id));
         app.MapGet("/api/{repo}/lineage", (string repo, string snapshot, SnapshotReader reader, Catalog db) =>
             reader.Lineage(db.Find(repo), snapshot));
     }

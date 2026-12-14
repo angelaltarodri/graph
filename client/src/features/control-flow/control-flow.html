@@ -1,0 +1,210 @@
+<div class="flow-head">
+  <div class="identity">
+    @if (previous) {
+      <button
+        class="back"
+        (click)="returnToCaller()"
+        [title]="'Back to ' + label(previous)"
+        aria-label="Back to caller"
+      >
+        <lucide-icon name="arrow-left" [size]="16" />
+      </button>
+    }
+    <div>
+      <div class="headline-flow">
+        <span>{{ label(focus) }}</span>
+        <button (click)="callGraph.emit(focus)" title="Open call graph">
+          <lucide-icon name="waypoints" [size]="14" />Call graph
+        </button>
+      </div>
+      <div class="metadata">{{ focus.endpoint || focus.detail + '.' + focus.name }} · Static analysis</div>
+    </div>
+  </div>
+  @if (data && diagram?.cards?.length) {
+    <label class="find">
+      <lucide-icon name="search" [size]="16" />
+      <input
+        aria-label="Find a step"
+        placeholder="Find a step or line"
+        [(ngModel)]="query"
+        (ngModelChange)="search()"
+        (keydown.enter)="cycle(1)"
+        (keydown.shift.enter)="cycle(-1)"
+      />
+      @if (query) {
+        <small aria-live="polite">{{ found.length ? index + 1 + ' / ' + found.length : 'No matches' }}</small>
+        <button aria-label="Previous match" [disabled]="!found.length" (click)="cycle(-1)">
+          <lucide-icon name="chevron-right" class="reverse" [size]="15" />
+        </button>
+        <button aria-label="Next match" [disabled]="!found.length" (click)="cycle(1)">
+          <lucide-icon name="chevron-right" [size]="15" />
+        </button>
+        <button aria-label="Clear step search" (click)="query = ''; search()">
+          <lucide-icon name="x" [size]="14" />
+        </button>
+      }
+    </label>
+  }
+</div>
+@if (error) {
+  <div class="blank">{{ error }}<button class="outline" (click)="load()">Retry</button></div>
+} @else if (!data || !diagram) {
+  <div class="blank"><lucide-icon name="refresh-cw" class="spin" />Reading control flow…</div>
+} @else if (!selected) {
+  <div class="blank">
+    {{ data.warnings[0] || 'No control flow available.'
+    }}<button class="outline" (click)="source(focus.line)">View declaration</button>
+  </div>
+} @else {
+  <div class="flow-main">
+    <section class="workspace-flow">
+      <div class="summary">
+        <button title="Go to start" (click)="select(data.first!)">
+          <lucide-icon name="focus" [size]="15" />Start
+        </button>
+        <span>{{ data.steps.length }} steps</span>
+        <span>{{ decisions }} {{ decisions === 1 ? 'branch' : 'branches' }}</span>
+        <span>{{ exits }} {{ exits === 1 ? 'exit' : 'exits' }}</span>
+        @if (data.warnings.length) {
+          <b [title]="data.warnings.join(' · ')">Partial</b>
+        }
+      </div>
+      <div class="viewport" #viewport aria-label="Control flow diagram" tabindex="0">
+        <div class="paper" [style.width.px]="diagram.width" [style.height.px]="diagram.height">
+          <svg [attr.width]="diagram.width" [attr.height]="diagram.height" aria-hidden="true">
+            <defs>
+              @for (color of ['#94a9bf', '#098874', '#8262ba']; track color; let i = $index) {
+                <marker
+                  [id]="'flow-tip' + i"
+                  viewBox="0 0 10 10"
+                  refX="8"
+                  refY="5"
+                  markerWidth="6"
+                  markerHeight="6"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M 0 1 L 9 5 L 0 9" fill="none" [attr.stroke]="color" stroke-width="1.8" />
+                </marker>
+              }
+            </defs>
+            @for (wire of diagram.wires; track $index) {
+              <path
+                [attr.d]="wire.path"
+                class="link-path"
+                [class.active]="wire.from === selected.id"
+                [class.repeat]="wire.back"
+                [attr.marker-end]="
+                  'url(#flow-tip' + (wire.from === selected.id ? 1 : wire.back ? 2 : 0) + ')'
+                "
+              />
+            }
+          </svg>
+          @for (wire of diagram.wires; track $index) {
+            @if (wire.text) {
+              <button
+                class="fork"
+                [class.repeat]="wire.back"
+                [class.active]="wire.from === selected.id"
+                [style.left.px]="wire.x"
+                [style.top.px]="wire.y"
+                [title]="wire.text + ' → ' + step(wire.to).label"
+                (click)="select(wire.to)"
+              >
+                {{ wire.text }}
+              </button>
+            }
+          }
+          @for (card of diagram.cards; track card.step.id) {
+            @let item = card.step;
+            <button
+              class="step"
+              [attr.data-step]="item.id"
+              [attr.data-line]="item.line"
+              [attr.data-kind]="typeOf(item)"
+              [attr.aria-pressed]="item.id === selected.id"
+              [title]="item.label"
+              [class.hit]="found.includes(item)"
+              [style.left.px]="card.x"
+              [style.top.px]="card.y"
+              (click)="select(item.id, false)"
+            >
+              <span class="kind"
+                ><i></i>{{ types[item.kind] }}
+                @if (card.incoming.length > 1 && item.kind !== 'loop') {
+                  <em>Join</em>
+                }
+                <small>L{{ item.line }}</small>
+              </span>
+              <strong>{{ item.label }}</strong>
+            </button>
+          }
+        </div>
+      </div>
+    </section>
+    <section class="inspector" #inspector aria-label="Step details">
+      <div class="inspector-head">
+        <h3>Step details</h3>
+        <button [disabled]="!history.length" (click)="undo()" title="Previous step">
+          <lucide-icon name="arrow-left" [size]="14" />Back
+        </button>
+      </div>
+      <div class="kind" [attr.data-kind]="typeOf(selected)"><i></i>{{ types[selected.kind] }}</div>
+      <h2>{{ selected.label }}</h2>
+      <button class="source-link" (click)="source(selected.line)">
+        <lucide-icon name="file-code-2" [size]="15" />View source · L{{ selected.line }}
+      </button>
+      @if (selected.kind === 'exceptionCall') {
+        <p>The linked static helper ends in an explicit throw. This exit is inferred from its body.</p>
+      }
+      @if (selected.branches.length) {
+        <h3>Follow a path</h3>
+        @for (edge of selected.branches; track $index) {
+          @let target = step(edge.to);
+          <button class="route" (click)="select(edge.to)">
+            <span
+              ><b>{{ edge.label }}</b
+              ><small>L{{ target.line }}</small
+              ><lucide-icon name="arrow-right" [size]="14"
+            /></span>
+            <strong>{{ target.label }}</strong>
+          </button>
+        }
+      } @else if (selected.kind !== 'unknown') {
+        <div class="stop">This path ends here.</div>
+      }
+      @if (selected.calls.length) {
+        <h3>Follow a call</h3>
+        @for (call of selected.calls; track $index) {
+          @if (nodes.get(call.target); as dest) {
+            <button class="route helper" [disabled]="dest.id === focus.id" (click)="follow(dest)">
+              <span
+                ><b>{{
+                  call.kind === 'dispatch'
+                    ? 'Inferred handler'
+                    : call.kind === 'candidate'
+                      ? 'Possible handler'
+                      : 'Call'
+                }}</b
+                ><small>L{{ call.line }}</small
+                ><lucide-icon name="arrow-right" [size]="14"
+              /></span>
+              <strong>{{ label(dest) }}{{ dest.id === focus.id ? ' · Recursive call' : '' }}</strong>
+              <small>{{ dest.detail }}.{{ dest.name }}</small>
+            </button>
+          }
+        }
+      }
+      @if (selected.source && selected.source !== selected.label) {
+        <h3>Source preview</h3>
+        <code>{{ selected.source }}</code>
+      }
+      @for (warning of data.warnings; track warning) {
+        <p class="warn">{{ warning }}</p>
+      }
+      <p>
+        Paths describe local code. A branch can depend on inputs or stored state. Following it does not
+        execute the method.
+      </p>
+    </section>
+  </div>
+}

@@ -33,7 +33,7 @@ internal static class MediatorDispatch
         var argument = operation.Arguments.FirstOrDefault(a => a.Parameter?.Ordinal == 0);
         if (argument?.Syntax is not ArgumentSyntax expr ||
             model.GetTypeInfo(expr.Expression).Type is not INamedTypeSymbol request || request.TypeKind == TypeKind.Error) return;
-        graph.Dispatches.Add(new(caller.Id, RequestKey(request), call.GetLocation().GetLineSpan().StartLinePosition.Line + 1));
+        graph.Dispatches.Add(new(caller.Id, RequestKey(request), call.GetLocation().GetLineSpan().StartLinePosition.Line + 1, call.SpanStart));
     }
 
     public static void Connect(CodeGraph graph)
@@ -43,7 +43,7 @@ internal static class MediatorDispatch
         {
             var matches = handlers[site.Request].ToArray();
             foreach (var target in matches)
-                graph.Links.Add(new(site.From, target.Id, matches.Length == 1 ? "dispatch" : "candidate", site.Line));
+                graph.Links.Add(new(site.From, target.Id, matches.Length == 1 ? "dispatch" : "candidate", site.Line, site.Site));
         }
     }
 }

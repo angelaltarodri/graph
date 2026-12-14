@@ -9,6 +9,7 @@
 | Angular client | [app.ts](../client/src/app.ts) | Repository state, navigation, comparison, notes, and source viewer |
 | Graph projection | [model.ts](../client/src/model.ts) and [canvas.ts](../client/src/canvas.ts) | Visible nodes, SVG paths, zoom, test states, and differences |
 | Entry point navigation | [entry-points.ts](../client/src/features/navigation/entry-points.ts) | Route grouping, reverse handler lookup and initial focus |
+| Control flow | [ControlFlowReader.cs](../server/Graph.Core/Analysis/ControlFlowReader.cs), [layout](../client/src/features/control-flow/flow-model.ts) and [view](../client/src/features/control-flow/control-flow.ts) | Per-method branches, exits, loops, source locations and calls |
 | ASP.NET Core | [Program.cs](../server/Graph.Api/Program.cs) and [features](../server/Graph.Api/Features) | Loopback HTTP API, static Angular files, and fingerprint command |
 | Domain | [Model.cs](../server/Graph.Domain/Model.cs) | Portable declarations, evidence, source identities and test records |
 | Scan lifecycle | [ScanService.cs](../server/Graph.Api/Features/Analysis/ScanService.cs) and [RepositoryMonitor.cs](../server/Graph.Infrastructure/Repositories/RepositoryMonitor.cs) | Snapshot reuse, file notifications, and stamped reports |
@@ -35,6 +36,12 @@ Graph.Api wires the modules together. [OpenRepository](../server/Graph.Api/Featu
 4. The analyzer builds a compilation per project, using in-memory project references. It assigns physical files to the nearest project directory, handles a subset of unconditional `Compile Include` and `Remove` items and recognizes SDK `InternalsVisibleTo` declarations. A linked source can contribute to several compilations while keeping one physical file node. Package metadata reads the first restore target in an existing local `obj/project.assets.json` and available compile assemblies from the NuGet cache. Binding can use dependencies inherited through project references. The package nodes represent direct references. Historical analysis can have incomplete package evidence when local metadata differs from that revision.
 5. A snapshot stores source text and graph data together in a compressed SQLite record. The UI receives graph metadata first and requests source by repository, snapshot and node ID. Notes are keyed by repository and node ID. A stored source hash signals possible annotation drift. A changed identity can leave the old note attached only to historical nodes.
 6. The client projects a bounded neighborhood, with the full set of recorded connections in details. Comparisons use stable IDs, text hashes, paths and sorted outgoing relationship targets. Structure edges are derived from node parents.
+
+## Control flow
+
+`GET /api/{repo}/control-flow?snapshot={id}&id={node}` uses the saved declaration and its source hash. The C# reader constructs a statement-level graph on demand from Roslyn syntax. It walks each block backwards using its normal successor, passing the appropriate break and continue targets into loops and switches. It supports if/else, statement switches, foreach, for, while, do, local assignments, returns, explicit throws and selected expression bodies. It keeps compound expressions together. Explicit lock bodies retain their local sequence. It does not model synchronisation or exception unwinding. The result is a source-level projection with explicit unresolved boundaries.
+
+The reader rechecks the bodies of eligible throwing helpers in the same snapshot. It excludes nested callback bodies from the enclosing sequence. The client ranks steps from the entry, setting aside back edges during layout and drawing them again as loop paths. See [the walkthrough](user-guide.md#follow-control-flow) and [EXP-006](experiments/EXP-006.md).
 
 ## Database lineage
 

@@ -5,6 +5,7 @@ import { DomSanitizer } from '@angular/platform-browser';
 import { LucideAngularModule } from 'lucide-angular';
 import { indexEntryPoints, EntryGroup } from './features/navigation/entry-points';
 import { Canvas } from './canvas';
+import { ControlFlowView } from './features/control-flow/control-flow';
 import { LineageView } from './lineage';
 import { api } from './api';
 import {
@@ -52,7 +53,7 @@ const q = encodeURIComponent;
 @Component({
   selector: 'graph-root',
   standalone: true,
-  imports: [FormsModule, DatePipe, LucideAngularModule, Canvas, LineageView],
+  imports: [FormsModule, DatePipe, LucideAngularModule, Canvas, LineageView, ControlFlowView],
   templateUrl: 'app.html',
 })
 export class App {
@@ -183,6 +184,10 @@ export class App {
     return this.rev === 'local'
       ? this.s?.branch || 'Local'
       : this.s?.revisions.find((r) => r.value === this.rev)?.label || this.rev.slice(0, 8);
+  }
+  get priorFlow() {
+    const previous = this.backStack.at(-1);
+    return !this.showOld && previous?.kind === 'method' ? previous : undefined;
   }
   get canBack() {
     return this.backStack.length > 0;
@@ -471,7 +476,10 @@ export class App {
       requestAnimationFrame(() =>
         document.querySelector('.endpoint.chosen')?.scrollIntoView({ block: 'nearest' }),
       );
-    if ((this.mode === 'calls' || this.mode === 'lineage') && (v.kind === 'method' || v.kind === 'test'))
+    if (
+      (this.mode === 'calls' || this.mode === 'flow' || this.mode === 'lineage') &&
+      (v.kind === 'method' || v.kind === 'test')
+    )
       this.callFocus = v;
     let key = v.parent;
     while (key) {
@@ -502,14 +510,14 @@ export class App {
   setMode(mode: Mode) {
     if (this.showOld) this.focus = this.bestFocus();
     this.mode = mode;
-    this.entries = (mode === 'calls' || mode === 'lineage') && !!this.controllers.length;
+    this.entries = (mode === 'calls' || mode === 'flow' || mode === 'lineage') && !!this.controllers.length;
     this.selection = undefined;
     this.showOld = false;
     this.wide = false;
     this.focus =
       mode === 'dependencies'
         ? this.s?.nodes.find((n) => n.kind === 'project')
-        : mode === 'lineage'
+        : mode === 'lineage' || mode === 'flow'
           ? this.focus?.kind === 'method'
             ? this.focus
             : this.bestFocus() || this.focus
@@ -524,12 +532,16 @@ export class App {
   }
   render() {
     const data = this.graphSource;
-    if (!data || !this.focus || this.mode === 'lineage') {
+    if (!data || !this.focus || this.mode === 'lineage' || this.mode === 'flow') {
       this.diagram = undefined;
       return;
     }
     const links = edgesFor(data, this.mode, this.showTests);
     this.diagram = layout(data.nodes, links, this.focus, this.wide, innerWidth < 560);
+  }
+  openFlow(v: Vertex, old = false) {
+    this.mode = 'flow';
+    this.go(v, old);
   }
   openLineage(v: Vertex, old = false) {
     this.mode = 'lineage';
@@ -548,8 +560,8 @@ export class App {
     this.wide = false;
     if (v.kind === 'test') this.showTests = true;
     this.mode =
-      this.mode === 'lineage' && v.kind === 'method'
-        ? 'lineage'
+      (this.mode === 'lineage' || this.mode === 'flow') && v.kind === 'method'
+        ? this.mode
         : ['method', 'test'].includes(v.kind)
           ? 'calls'
           : v.kind === 'package' || (v.kind === 'project' && this.mode === 'dependencies')

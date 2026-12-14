@@ -20,7 +20,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 // Read an existing, trusted Graph snapshot. Only the new temporary fixture is edited.
-const [repo, fingerprint, term] = process.argv.slice(2);
+const [repo, fingerprint, term, flowMethod] = process.argv.slice(2);
 assert.ok(
   repo && term && /^[0-9a-f]{64}$/.test(fingerprint),
   'Supply a registered repository path, full source fingerprint and unique method name.',
@@ -112,6 +112,20 @@ try {
   console.error('Inferred links', results.dispatchLinks, 'endpoints', results.endpoints);
   let previous = s;
   const file = s.nodes.find((n) => n.kind === 'method' && n.name === term).path;
+  const evidence = async (repoId, view, probe) => {
+    const methods = view.nodes.filter(
+      (n) =>
+        n.kind === 'method' &&
+        (flowMethod ? n.qualified === flowMethod : n.detail === probe && n.name === 'Sample'),
+    );
+    assert.equal(methods.length, 1, 'Select one qualified method for the flow comparison.');
+    const [lineage, flow] = await Promise.all([
+      api(repoId + '/lineage?snapshot=' + view.id),
+      api(repoId + '/control-flow?snapshot=' + view.id + '&id=' + encodeURIComponent(methods[0].id)),
+    ]);
+    assert.ok(flow.first != null && flow.steps.length > 0);
+    return [...digest(view), checksum(lineage), checksum(flow)];
+  };
   browser = await chromium.launch({
     executablePath: process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   });
@@ -158,8 +172,7 @@ try {
     assert.equal(next.metrics.scanKind, 'incremental');
     console.error('Analysis', next.metrics.analysisMs, 'ms, reused', next.metrics.reusedFiles);
     results.samples.push({ elapsedMs, server: next.metrics });
-    const lineage = await api(id + '/lineage?snapshot=' + next.id);
-    digests.push([...digest(next), checksum(lineage)]);
+    digests.push(await evidence(id, next, name));
     previous = next;
     await cdp.detach();
   }
@@ -177,8 +190,8 @@ try {
     const clean = await api('repos', { path: folder, workspace: space.id });
     const rebuilt = await api(clean.id + '/view?rev=local');
     assert.equal(rebuilt.metrics.scanKind, 'full');
-    const freshLineage = await api(clean.id + '/lineage?snapshot=' + rebuilt.id);
-    assert.deepEqual([...digest(rebuilt), checksum(freshLineage)], digests[i]);
+    assert.deepEqual(await evidence(clean.id, rebuilt, name), digests[i]);
+    results.samples[i].controlFlowMatched = true;
     results.samples[i].lineageMatched = true;
     results.samples[i].identicalToRebuild = true;
     console.error('Full scan matched sample', i + 1);

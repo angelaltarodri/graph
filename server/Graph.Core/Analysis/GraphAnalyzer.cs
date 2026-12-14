@@ -244,7 +244,7 @@ public sealed class GraphAnalyzer
                     continue;
                 }
                 graph.Links.Add(new(node.Id, to, node.Kind == "test" ? "tests" : "calls",
-                    call.GetLocation().GetLineSpan().StartLinePosition.Line + 1));
+                    call.GetLocation().GetLineSpan().StartLinePosition.Line + 1, call.SpanStart));
             }
         }
     }

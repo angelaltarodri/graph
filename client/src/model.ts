@@ -117,7 +117,7 @@ export const statuses: Record<string, string> = {
 };
 export const changes: Record<string, string> = { added: 'Added', removed: 'Removed', modified: 'Modified' };
 export type Change = keyof typeof changes;
-export type Mode = 'calls' | 'dependencies' | 'structure' | 'lineage';
+export type Mode = 'flow' | 'calls' | 'dependencies' | 'structure' | 'lineage';
 export interface Point {
   x: number;
   y: number;

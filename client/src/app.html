@@ -138,7 +138,12 @@
                 <lucide-icon [class]="v.kind" [name]="icons[v.kind]" [size]="16" />
               }
               <span class="tree-label">
-                {{ v.endpoint && v.name.startsWith('/') ? v.endpoint : v.kind === 'test' || search ? title(v) : v.name
+                {{
+                  v.endpoint && v.name.startsWith('/')
+                    ? v.endpoint
+                    : v.kind === 'test' || search
+                      ? title(v)
+                      : v.name
                 }}{{ v.kind === 'method' && !v.endpoint && (!search || title(v) === v.name) ? '()' : '' }}
                 @if (search) {
                   <small>{{ v.kind === 'method' ? context(v) : v.path || v.detail }}</small>
@@ -196,28 +201,33 @@
         <label class="select mode">
           <lucide-icon
             [name]="
-              mode === 'lineage'
-                ? 'database'
-                : mode === 'calls'
-                  ? 'waypoints'
-                  : mode === 'structure'
-                    ? 'list-tree'
-                    : 'boxes'
+              mode === 'flow'
+                ? 'git-branch'
+                : mode === 'lineage'
+                  ? 'database'
+                  : mode === 'calls'
+                    ? 'waypoints'
+                    : mode === 'structure'
+                      ? 'list-tree'
+                      : 'boxes'
             "
             [size]="17"
           />
           <span>{{
-            mode === 'lineage'
-              ? 'Database lineage'
-              : mode === 'calls'
-                ? 'Call graph'
-                : mode === 'structure'
-                  ? 'Structure'
-                  : 'Dependencies'
+            mode === 'flow'
+              ? 'Control flow'
+              : mode === 'lineage'
+                ? 'Database lineage'
+                : mode === 'calls'
+                  ? 'Call graph'
+                  : mode === 'structure'
+                    ? 'Structure'
+                    : 'Dependencies'
           }}</span
           ><lucide-icon name="chevron-down" [size]="14" />
           <select aria-label="Graph view" [ngModel]="mode" (ngModelChange)="setMode($event)">
             <option value="calls">Call graph</option>
+            <option value="flow">Control flow</option>
             <option value="lineage">Database lineage</option>
             <option value="structure">Structure</option>
             <option value="dependencies">Dependencies</option>
@@ -225,11 +235,18 @@
         </label>
         <div class="spacer"></div>
         @if (mode === 'calls' && focus?.kind === 'method') {
+          <button
+            class="lineage-shortcut flow-shortcut"
+            title="Control flow"
+            (click)="openFlow(focus!, showOld)"
+          >
+            <lucide-icon name="git-branch" [size]="15" /><span>Control flow</span>
+          </button>
           <button class="lineage-shortcut" title="Database lineage" (click)="openLineage(focus!, showOld)">
             <lucide-icon name="database" [size]="15" /><span>Database lineage</span>
           </button>
         }
-        @if (mode !== 'dependencies' && mode !== 'lineage') {
+        @if (mode !== 'dependencies' && mode !== 'lineage' && mode !== 'flow') {
           <button
             class="switch"
             role="switch"
@@ -268,7 +285,18 @@
             }
           </div>
         } @else if (page === 'map') {
-          @if (mode === 'lineage' && focus && graphSource && repo) {
+          @if (mode === 'flow' && focus && graphSource && repo) {
+            <graph-control-flow
+              [snapshot]="graphSource"
+              [repo]="repo.id"
+              [focus]="focus"
+              [previous]="priorFlow"
+              (openSource)="source($event.node, graphSource, $event.line)"
+              (openMethod)="openFlow($event, showOld)"
+              (back)="back()"
+              (callGraph)="openCall($event)"
+            />
+          } @else if (mode === 'lineage' && focus && graphSource && repo) {
             <graph-lineage
               [snapshot]="graphSource"
               [repo]="repo.id"
@@ -289,7 +317,8 @@
               <span class="muted">{{ focus.path.split('/').pop() || repo?.name }}</span>
               <lucide-icon name="chevron-right" [size]="13" />
               <button title="View details" (click)="inspect(focus)">
-                {{ title(focus) }}{{ focus.kind === 'method' && !focus.endpoint && title(focus) === focus.name ? '()' : '' }}
+                {{ title(focus)
+                }}{{ focus.kind === 'method' && !focus.endpoint && title(focus) === focus.name ? '()' : '' }}
               </button>
               @if (changes.size) {
                 <button class="tag" (click)="navigate('diff')">Changes</button>
@@ -468,6 +497,12 @@
             }
           </div>
           @if (v.kind === 'method') {
+            <button class="outline lineage-inspect" (click)="openFlow(v, selectionVersion === base)">
+              <lucide-icon name="git-branch" [size]="15" />Control flow<lucide-icon
+                name="arrow-right"
+                [size]="14"
+              />
+            </button>
             <button class="outline lineage-inspect" (click)="openLineage(v, selectionVersion === base)">
               <lucide-icon name="database" [size]="15" />Database lineage<lucide-icon
                 name="arrow-right"
@@ -853,7 +888,17 @@
         }
         @case ('shortcuts') {
           <h2>Reading the graph</h2>
-          @if (mode === 'lineage') {
+          @if (mode === 'flow') {
+            <p>
+              Follow the arrows from Start. Select a step to inspect its source, choose a branch or follow a
+              call. Search by text or line number. Back returns to the previous step.
+            </p>
+            <p>
+              These are possible local paths. Inferred handlers and throwing helpers depend on source
+              evidence. Partial paths can end at unsupported constructs. A save alone does not establish a
+              commit.
+            </p>
+          } @else if (mode === 'lineage') {
             <p>
               Choose an operation in the sidebar or browse tables. Select a card to filter evidence. Line
               numbers open the saved source. Foreign keys are shown separately from access sites.

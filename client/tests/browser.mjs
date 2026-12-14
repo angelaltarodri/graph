@@ -36,6 +36,13 @@ try {
   await page.getByTitle('GET /api/{repo}/view', { exact: true }).first().click();
   await page.locator('.central .body').filter({ hasText: '/api/{repo}/view' }).waitFor();
   await shot('entry-points');
+  await page.getByTitle('Control flow', { exact: true }).click();
+  await page.locator('.route.helper').filter({ hasText: 'OpenRepository.Handle' }).click();
+  await page.locator('.inspector h2').filter({ hasText: 'Enter lock' }).waitFor();
+  await page.locator('.step').filter({ hasText: 'SnapshotView.Read' }).waitFor();
+  await page.getByLabel('Back to caller').click();
+  await page.locator('.route.helper').filter({ hasText: 'OpenRepository.Handle' }).waitFor();
+  await page.getByTitle('Open call graph').click();
   await page.locator('#search').fill('GraphAnalyzer.Analyze');
   await page.locator('.tree-row[title*="GraphAnalyzer.Analyze · "]').first().click();
   await page.locator('.central .body').filter({ hasText: 'Analyze' }).waitFor();
@@ -76,8 +83,8 @@ try {
   await page.getByTitle('Fit to view').click();
   await click('Expand graph');
   await page.getByText('Next level', { exact: false }).first().waitFor();
-  await click('Compact view');
   assert.ok(await page.locator('.card.test').count());
+  await click('Compact view');
   await page.locator('.card.central .body').click();
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   await shot('detail');

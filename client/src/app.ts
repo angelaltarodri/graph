@@ -307,9 +307,11 @@ export class App {
     const current = this.view();
     if (current) this.zone.runOutsideAngular(() => this.navigation.update(current));
   }
+  includeScenario = false;
   shareUrl(frozen: boolean) {
     const v = this.view();
     if (!v) return '';
+    if (this.includeScenario && v.scenario) v.scenario = this.flow?.exportTrial() ?? v.scenario;
     if (frozen) {
       v.rev = 's:' + this.s!.id;
       if (this.base) v.base = 's:' + this.base.id;
@@ -512,6 +514,7 @@ export class App {
   }
   dialog(name: Dialog) {
     this.dialogs = name;
+    this.includeScenario = false;
     if (name === 'profile' && this.s) {
       this.profileMode = this.s.activeProfile.mode;
       this.excludes = this.s.activeProfile.exclude.join('\n');

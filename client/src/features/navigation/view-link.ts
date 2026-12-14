@@ -33,6 +33,8 @@ export interface ViewState {
   relations?: string;
   guards?: string;
   level?: string;
+  panel?: string;
+  scenario?: string;
   step?: number;
   signature?: string;
   groups?: string;
@@ -84,6 +86,8 @@ const fields = [
   'relations',
   'guards',
   'level',
+  'panel',
+  'scenario',
   'signature',
   'groups',
   'find',
@@ -154,6 +158,7 @@ export function locationKey(v: ViewState) {
     v.old,
     v.table,
     v.level,
+    !!v.scenario,
   ]);
 }
 

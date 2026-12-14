@@ -55,7 +55,14 @@ export async function operation(
       }
     }),
   );
-  function append(flow: Flow, context: string, continuation: Step['branches'] = [], outer = false) {
+  function append(
+    flow: Flow,
+    context: string,
+    continuation: Step['branches'] = [],
+    outer = false,
+    scope = 'root',
+    bindings = new Map<string, string>(),
+  ) {
     const ids = new Map(flow.steps.map((s) => [s.id, outer ? s.id : --serial]));
     if (!outer) warnings.push(...flow.warnings.map((w) => context + ' · ' + w));
     for (const s of flow.steps) {
@@ -65,6 +72,8 @@ export async function operation(
         localId: s.id,
         owner: flow.owner,
         context,
+        scope,
+        bindings,
         branches: s.branches.map((b) => ({ ...b, to: ids.get(b.to)! })),
       };
       if (!outer && ['return', 'exit'].includes(s.kind) && continuation.length) {
@@ -87,10 +96,24 @@ export async function operation(
         copy.kind = via;
         copy.label = name;
         copy.hint = { title: name, role: via, subject: name };
-        const to = append(child, callKinds[plan.kind] + ' · ' + dest.detail + '.' + dest.name, copy.branches);
+        const forwarded = new Map<string, string>();
+        // Preserve direct positional inputs only, never guess mediator wrapper fields.
+        if (plan.kind !== 'dispatch')
+          child.parameters?.forEach((param, i) => {
+            const path = s.forwarded?.[i];
+            if (path) forwarded.set(param, path);
+          });
+        const to = append(
+          child,
+          callKinds[plan.kind] + ' · ' + dest.detail + '.' + dest.name,
+          copy.branches,
+          false,
+          'call' + s.id,
+          forwarded,
+        );
         copy.branches = [{ label: via === 'delegated' ? 'Call' : 'Inferred', to }];
       } else if (s.callback?.first != null) {
-        const to = append(s.callback, 'Callback · ' + (s.hint?.title || s.label));
+        const to = append(s.callback, 'Callback · ' + (s.hint?.title || s.label), [], false, scope, bindings);
         copy.kind = 'callback';
         // The callback is explorable independently. Its invocation, repetition
         // and completion cannot be inferred just from the argument syntax.

@@ -58,6 +58,24 @@ Select a method or HTTP action on **Map** and choose **Business flow**. On a sma
 
 See [how to interpret a summary](reading-the-map.md#reading-business-flow) before using it to assess a change.
 
+## Explore a scenario
+
+Open **Business flow** for an operation and click **Scenario Explorer** above the diagram. Graph expands grouped checks for the duration of the scenario. You can try values without running the inspected application.
+
+![An order with shipping turned off skips the delivery assignment and still reaches the invoice insert](images/scenario.png)
+
+1. In **Inputs**, set a parameter or a nested field. In the illustrated Orders example, set **Ship** to **False**. **Assign delivery** becomes excluded. Both outcomes of the shipping decision can still reach **Add to invoices**. Try **True**, then **Unknown**.
+2. Use **Assumptions** for values outside the request, such as the current category of a stored record or the answer to a uniqueness check. Select a suggested literal when available. No database lookup occurs.
+3. **Unknown** leaves a value unspecified. **Null** models an explicit missing value. **Present** means an object is available. A nested value implies a present parent. Choosing **Null** clears the nested entries. Text fields also support **Empty**. Use a dot in decimal numbers. An invalid number stays unknown.
+4. Use **Decisions** to see the reasoning. The counters filter resolved decisions, open decisions or all excluded steps. Select a result to see the step in context. **Go to decision** returns from an excluded step to a condition that ruled it out. **View rule** opens a supported helper. **View source** opens the exact step.
+5. Use **Edit scenario** to change assumptions. **Reset** clears the current values. **Exit scenario** restores the grouped diagram. A possible save or success response does not establish execution. See the [scenario legend](reading-the-map.md#reading-a-scenario).
+
+### Reopen a scenario
+
+Use fictional examples. By default the address contains a reference to the scenario values in this browser's local storage. Graph keeps up to 120 recent value sets across flows. Missing, cleared or incompatible references reopen without the old values. **Manage saved values** in the panel can remove the saved sets for this version of the flow. Resetting the current view leaves earlier links available.
+
+For another browser with access to the same Graph installation, open **Copy view link** and explicitly check **Include scenario values in links**. These links put the sample values in the URL. Anyone with the URL or access to browser history can read them. Clearing local storage cannot retract exported links. Choose **Snapshot link** to pin the source.
+
 ## Follow control flow
 
 Select a method or HTTP action on **Map** and choose **Control flow** in the toolbar, view menu or method details. On Graph itself, open **Analysis/Endpoints.cs → GET /api/{repo}/view** and follow the call to **Open repository**. Each view shows one method.

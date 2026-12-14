@@ -7,7 +7,13 @@ export type Call = {
   registration?: string;
   registrationLine?: number;
 };
+export type Term = { op: string; type?: string; value?: string; args?: Term[] };
 export type Step = {
+  rule?: { test: Term; sources: { owner: string; line: number }[] };
+  createdMember?: string;
+  forwarded?: (string | null)[];
+  bindings?: Map<string, string>;
+  scope?: string;
   id: number;
   kind: string;
   label: string;
@@ -24,7 +30,13 @@ export type Step = {
   endOffset?: number;
   hint?: { role: string; subject: string; title: string };
 };
-export type Flow = { owner: string; first: number | null; steps: Step[]; warnings: string[] };
+export type Flow = {
+  parameters?: string[];
+  owner: string;
+  first: number | null;
+  steps: Step[];
+  warnings: string[];
+};
 export const kinds: Record<string, string> = {
   action: 'Action',
   implementation: 'Inferred service',

@@ -75,7 +75,18 @@
         </div>
       }
       <div class="summary">
-        @if (business) {
+        @if (trial) {
+          <button class="scenario-launch current" (click)="toggleEditor()" [attr.aria-pressed]="editing">
+            <lucide-icon name="settings-2" [size]="14" />{{ editing ? 'Step details' : 'Edit scenario' }}
+          </button>
+          <span class="scenario-count">{{ trial.resolved }} resolved · {{ trial.open }} open</span>
+          <button class="scenario-end" (click)="toggleScenario()" title="Close scenario">
+            <lucide-icon name="x" [size]="14" />Exit scenario
+          </button>
+        } @else if (business) {
+          <button class="scenario-launch" (click)="toggleScenario()" title="Scenario Explorer">
+            <lucide-icon name="settings-2" [size]="14" />Scenario Explorer
+          </button>
           <div class="levels" role="group" aria-label="Business flow detail">
             <button [attr.aria-pressed]="!detailed" (click)="changeLevel(false)">Overview</button>
             <button [attr.aria-pressed]="detailed" (click)="changeLevel(true)">Detailed</button>
@@ -84,9 +95,11 @@
         <button title="Go to start" (click)="select(data.first!)">
           <lucide-icon name="focus" [size]="15" />Start
         </button>
-        <span>{{ data.steps.length }} {{ business ? 'cards' : 'steps' }}</span>
-        <span>{{ decisions }} {{ decisions === 1 ? 'branch' : 'branches' }}</span>
-        <span>{{ exits }} {{ business ? 'total ' : '' }}{{ exits === 1 ? 'exit' : 'exits' }}</span>
+        @if (!trial) {
+          <span>{{ data.steps.length }} {{ business ? 'cards' : 'steps' }}</span>
+          <span>{{ decisions }} {{ decisions === 1 ? 'branch' : 'branches' }}</span>
+          <span>{{ exits }} {{ business ? 'total ' : '' }}{{ exits === 1 ? 'exit' : 'exits' }}</span>
+        }
         @if (business) {
           <button class="test-button" (click)="showTests()" title="Related tests">
             <lucide-icon name="flask-conical" [size]="14" />{{ tests.length }}
@@ -119,6 +132,7 @@
               <path class="crossing" [attr.d]="wire.path" />
               <path
                 class="link-path"
+                [attr.data-path]="trial?.edge(wire.from, wire.to)"
                 [attr.d]="wire.path"
                 [attr.data-from]="wire.from"
                 [attr.data-to]="wire.to"
@@ -143,6 +157,7 @@
             @if (wire.text) {
               <button
                 class="fork"
+                [attr.data-path]="trial?.edge(wire.from, wire.to)"
                 [class.repeat]="wire.back"
                 [class.active]="active(wire)"
                 [class.reject]="wire.failure"
@@ -175,6 +190,7 @@
             @let item = card.step;
             <button
               class="step"
+              [attr.data-result]="trial?.status(item.id)"
               [attr.data-step]="item.id"
               [attr.data-line]="item.line"
               [attr.data-kind]="typeOf(item)"
@@ -186,11 +202,13 @@
               [class.traced]="hover?.from === item.id || hover?.to === item.id"
               [style.left.px]="card.x"
               [style.top.px]="card.y"
-              (click)="select(item.id, false)"
+              (click)="inspectStep(item.id, false)"
             >
               <span class="kind"
                 ><i></i>{{ types[item.kind] }}
-                @if (card.incoming.length > 1 && item.kind !== 'loop') {
+                @if (trial && trial.status(item.id) !== 'Possible') {
+                  <em class="outcome">{{ trial.status(item.id) }}</em>
+                } @else if (card.incoming.length > 1 && item.kind !== 'loop') {
                   <em>Join</em>
                 }
                 <small>L{{ item.line }}</small>
@@ -210,149 +228,202 @@
         </div>
       </graph-viewport>
     </section>
-    <section class="inspector" #inspector aria-label="Step details">
-      <div class="inspector-head">
-        <h3>Step details</h3>
-        <button [disabled]="!history.length" (click)="undo()" title="Previous step">
-          <lucide-icon name="arrow-left" [size]="14" />Back
-        </button>
-      </div>
-      <div class="kind" [attr.data-kind]="typeOf(selected)"><i></i>{{ types[selected.kind] }}</div>
-      <h2>{{ selected.label }}</h2>
-      @if (business) {
-        <p class="owner">{{ stepOwner }}</p>
-        @if (selected.context) {
-          <div class="origin">{{ selected.context }}</div>
-        }
-        @if (selected.kind === 'callback' || selected.context?.startsWith('Callback')) {
-          <p class="limit">
-            The body is passed to another method. Invocation, timing and completion are unknown.
-          </p>
-        }
-        @if (selected.kind === 'implementation' || selected.kind === 'dispatch') {
-          <p class="limit">This path follows a single inferred target. Runtime wiring may differ.</p>
-        }
-      }
-      <button class="source-link" (click)="source(selected.line)">
-        <lucide-icon name="file-code-2" [size]="15" />View source · L{{ selected.line }}
-      </button>
-      @if (block; as group) {
-        @if (!detailed && group.members.length > 1) {
-          <button class="expand-group" (click)="toggle(group)" [attr.aria-expanded]="expanded.has(group.id)">
-            <lucide-icon [name]="expanded.has(group.id) ? 'list-collapse' : 'unfold-vertical'" [size]="15" />
-            {{ expanded.has(group.id) ? 'Collapse group' : 'Expand group' }} ·
-            {{ group.members.length }} steps
+    <section
+      class="inspector"
+      [class.exploring]="trial && editing"
+      #inspector
+      [attr.aria-label]="trial && editing ? 'Scenario Explorer' : 'Step details'"
+    >
+      @if (trial && editing) {
+        <graph-scenario
+          [trial]="trial"
+          [active]="selected.id"
+          [(tab)]="trialTab"
+          [warning]="trialWarning"
+          (jump)="select($event, true, true, false)"
+          (inspect)="inspectStep($event)"
+          (changeValues)="saveTrial()"
+          (forget)="forgetTrials()"
+        />
+      } @else {
+        <div class="inspector-head">
+          <h3>Step details</h3>
+          <button [disabled]="!history.length" (click)="undo()" title="Previous step">
+            <lucide-icon name="arrow-left" [size]="14" />Back
           </button>
-          @if (!expanded.has(group.id)) {
-            <h3>Inside this group</h3>
-            @for (part of group.members; track part.id) {
-              @let branch = group.members[$index - 1];
-              <button
-                class="part"
-                [class.failure]="typeOf(part) === 'failure'"
-                [title]="part.label"
-                [class.matched]="matchedParts.has(part.id)"
-                (click)="toggle(group, part.id)"
-              >
-                <small>L{{ part.line }}</small
-                ><span>
-                  @if (typeOf(part) === 'failure' && branch) {
-                    {{ (branch.branches[0].to === part.id ? branch.branches[0] : branch.branches[1]).label }}
-                    → {{ types[part.kind] }}
-                  } @else {
-                    {{ part.hint?.title || part.label }}
-                  }
-                </span>
-              </button>
+        </div>
+        <div class="kind" [attr.data-kind]="typeOf(selected)"><i></i>{{ types[selected.kind] }}</div>
+        <h2>{{ selected.label }}</h2>
+        @if (trial) {
+          <div class="explanation" [attr.data-result]="trial.status(selected.id)">
+            <b>Scenario · {{ trial.status(selected.id) }}</b>
+            <div>{{ trial.reason(selected.id) }}</div>
+            @if (trial.blocked.get(selected.id); as blocker) {
+              <button (click)="select(blocker)">Go to decision</button>
             }
+            @for (origin of selected.rule?.sources; track origin.owner) {
+              @if (nodes.get(origin.owner); as helper) {
+                <button (click)="openSource.emit({ node: helper, line: origin.line })">
+                  View rule · {{ helper.name }} · L{{ origin.line }}
+                </button>
+              }
+            }
+            <button (click)="toggleEditor()">Edit scenario</button>
+          </div>
+        }
+        @if (business) {
+          <p class="owner">{{ stepOwner }}</p>
+          @if (selected.context) {
+            <div class="origin">{{ selected.context }}</div>
+          }
+          @if (selected.kind === 'callback' || selected.context?.startsWith('Callback')) {
+            <p class="limit">
+              The body is passed to another method. Invocation, timing and completion are unknown.
+            </p>
+          }
+          @if (selected.kind === 'implementation' || selected.kind === 'dispatch') {
+            <p class="limit">This path follows a single inferred target. Runtime wiring may differ.</p>
           }
         }
-        @if (group.effects.length) {
-          <h3>{{ expanded.has(group.id) || detailed ? 'Group data access' : 'Data access' }}</h3>
-          @for (site of group.effects; track $index) {
-            <button class="part site" (click)="source(site.line)">
-              <small>L{{ site.line }}</small
-              ><span>{{ effects[site.kind] }} {{ site.table }}</span>
+        <button class="source-link" (click)="source(selected.line)">
+          <lucide-icon name="file-code-2" [size]="15" />View source · L{{ selected.line }}
+        </button>
+        @if (block; as group) {
+          @if (!trial && !detailed && group.members.length > 1) {
+            <button
+              class="expand-group"
+              (click)="toggle(group)"
+              [attr.aria-expanded]="expanded.has(group.id)"
+            >
+              <lucide-icon
+                [name]="expanded.has(group.id) ? 'list-collapse' : 'unfold-vertical'"
+                [size]="15"
+              />
+              {{ expanded.has(group.id) ? 'Collapse group' : 'Expand group' }} ·
+              {{ group.members.length }} steps
             </button>
-          }
-          <p class="limit">Possible effects. Saving changes does not prove a commit.</p>
-        }
-      }
-      @if (selected.kind === 'exceptionCall') {
-        <p>The linked static helper ends in an explicit throw. This exit is inferred from its body.</p>
-      }
-      @if (selected.branches.length) {
-        <h3>Follow a path</h3>
-        @for (edge of selected.branches; track $index) {
-          @let target = step(edge.to);
-          <button class="route" (click)="select(edge.to)">
-            <span
-              ><b>{{ edge.label }}</b
-              ><small>L{{ target.line }}</small
-              ><lucide-icon name="arrow-right" [size]="14"
-            /></span>
-            <strong>{{ target.label }}</strong>
-          </button>
-        }
-      } @else if (selected.kind !== 'unknown') {
-        <div class="stop">This path ends here.</div>
-      }
-      @if (selected.calls.length) {
-        <h3>Follow a call</h3>
-        @for (call of selected.calls; track $index) {
-          @if (nodes.get(call.target); as dest) {
-            <button class="route helper" [disabled]="dest.id === focus.id" (click)="follow(dest)">
-              <span
-                ><b>{{ callKinds[call.kind] || 'Call' }}</b
-                ><small>L{{ call.line }}</small
-                ><lucide-icon name="arrow-right" [size]="14"
-              /></span>
-              <strong>{{ label(dest) }}{{ dest.id === focus.id ? ' · Recursive call' : '' }}</strong>
-              <small>{{ dest.detail }}.{{ dest.name }}</small>
-            </button>
-            @if (call.registration && call.registrationLine) {
-              @if (nodes.get(call.registration); as registration) {
+            @if (!expanded.has(group.id)) {
+              <h3>Inside this group</h3>
+              @for (part of group.members; track part.id) {
+                @let branch = group.members[$index - 1];
                 <button
-                  class="source-link binding"
-                  (click)="openSource.emit({ node: registration, line: call.registrationLine })"
+                  class="part"
+                  [class.failure]="typeOf(part) === 'failure'"
+                  [title]="part.label"
+                  [class.matched]="matchedParts.has(part.id)"
+                  (click)="toggle(group, part.id)"
                 >
-                  <lucide-icon name="file-code-2" [size]="14" />View registration · L{{
-                    call.registrationLine
-                  }}
+                  <small>L{{ part.line }}</small
+                  ><span>
+                    @if (typeOf(part) === 'failure' && branch) {
+                      {{
+                        (branch.branches[0].to === part.id ? branch.branches[0] : branch.branches[1]).label
+                      }}
+                      → {{ types[part.kind] }}
+                    } @else {
+                      {{ part.hint?.title || part.label }}
+                    }
+                  </span>
                 </button>
               }
             }
           }
+          @if (group.effects.length) {
+            <h3>{{ expanded.has(group.id) || detailed || trial ? 'Group data access' : 'Data access' }}</h3>
+            @for (site of group.effects; track $index) {
+              <button class="part site" (click)="source(site.line)">
+                <small>L{{ site.line }}</small
+                ><span
+                  >{{ effects[site.kind] }} {{ site.table
+                  }}{{ trial?.status(site.step) === 'Excluded' ? ' · Excluded' : '' }}</span
+                >
+              </button>
+            }
+            <p class="limit">Possible effects. Saving changes does not prove a commit.</p>
+          }
         }
-      }
-      @if (business) {
-        <details #testList class="test-list" (toggle)="testsVisible = testList.open">
-          <summary>Related tests · {{ tests.length }}</summary>
-          <p class="limit">
-            Tests calling {{ stepOwner }}. A passing run does not establish coverage of this step.
-          </p>
-          @for (test of tests; track test.id) {
-            <button class="route" (click)="openSource.emit({ node: test, line: test.line })">
+        @if (selected.kind === 'exceptionCall') {
+          <p>The linked static helper ends in an explicit throw. This exit is inferred from its body.</p>
+        }
+        @if (selected.branches.length) {
+          <h3>Follow a path</h3>
+          @for (edge of selected.branches; track $index) {
+            @let target = step(edge.to);
+            <button
+              class="route"
+              [attr.data-path]="trial?.edge(selected.id, edge.to)"
+              (click)="select(edge.to)"
+            >
               <span
-                >{{ statuses[testStatus.get(test.id) || 'pending'] }} · L{{ test.line
-                }}<lucide-icon name="file-code-2" [size]="14"
+                ><b
+                  >{{ edge.label
+                  }}{{ trial?.edge(selected.id, edge.to) === 'excluded' ? ' · Excluded' : '' }}</b
+                ><small>L{{ target.line }}</small
+                ><lucide-icon name="arrow-right" [size]="14"
               /></span>
-              <strong>{{ label(test) }}</strong>
+              <strong>{{ target.label }}</strong>
             </button>
           }
-        </details>
+        } @else if (selected.kind !== 'unknown') {
+          <div class="stop">This path ends here.</div>
+        }
+        @if (selected.calls.length) {
+          <h3>Follow a call</h3>
+          @for (call of selected.calls; track $index) {
+            @if (nodes.get(call.target); as dest) {
+              <button class="route helper" [disabled]="dest.id === focus.id" (click)="follow(dest)">
+                <span
+                  ><b>{{ callKinds[call.kind] || 'Call' }}</b
+                  ><small>L{{ call.line }}</small
+                  ><lucide-icon name="arrow-right" [size]="14"
+                /></span>
+                <strong>{{ label(dest) }}{{ dest.id === focus.id ? ' · Recursive call' : '' }}</strong>
+                <small>{{ dest.detail }}.{{ dest.name }}</small>
+              </button>
+              @if (call.registration && call.registrationLine) {
+                @if (nodes.get(call.registration); as registration) {
+                  <button
+                    class="source-link binding"
+                    (click)="openSource.emit({ node: registration, line: call.registrationLine })"
+                  >
+                    <lucide-icon name="file-code-2" [size]="14" />View registration · L{{
+                      call.registrationLine
+                    }}
+                  </button>
+                }
+              }
+            }
+          }
+        }
+        @if (business) {
+          <details #testList class="test-list" (toggle)="testsVisible = testList.open">
+            <summary>Related tests · {{ tests.length }}</summary>
+            <p class="limit">
+              Tests calling {{ stepOwner }}. A passing run does not establish coverage of this step.
+            </p>
+            @for (test of tests; track test.id) {
+              <button class="route" (click)="openSource.emit({ node: test, line: test.line })">
+                <span
+                  >{{ statuses[testStatus.get(test.id) || 'pending'] }} · L{{ test.line
+                  }}<lucide-icon name="file-code-2" [size]="14"
+                /></span>
+                <strong>{{ label(test) }}</strong>
+              </button>
+            }
+          </details>
+        }
+        @if (!business && selected.source && selected.source !== selected.label) {
+          <h3>Source preview</h3>
+          <code>{{ selected.source }}</code>
+        }
+        @for (warning of data.warnings; track warning) {
+          <p class="warn">{{ warning }}</p>
+        }
+        <p>
+          Paths describe source code. A branch can depend on inputs or stored state. Following it does not
+          execute the method.
+        </p>
       }
-      @if (!business && selected.source && selected.source !== selected.label) {
-        <h3>Source preview</h3>
-        <code>{{ selected.source }}</code>
-      }
-      @for (warning of data.warnings; track warning) {
-        <p class="warn">{{ warning }}</p>
-      }
-      <p>
-        Paths describe source code. A branch can depend on inputs or stored state. Following it does not
-        execute the method.
-      </p>
     </section>
   </div>
 }

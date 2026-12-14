@@ -26,6 +26,12 @@ Snapshot revision 17 records [framework hints and service bindings](../../server
 
 The [operation view](../../client/src/features/business-flow/operation.ts) preserves root IDs and assigns separate display IDs to nested occurrences. A step retains its method, local ID, source offset and context. Only normal exits resume the caller. A supplied callback has its own terminal paths. Its execution and timing remain unknown. Evidence matching excludes the enclosing callback call from attribution of its body. Folding never crosses an ownership or callback boundary.
 
+## Scenario evidence
+
+[Scenario terms](../../server/Graph.Domain/ScenarioRule.cs) describe a bounded predicate on a decision in a saved method. Leaves distinguish literals, parameter paths, assumed state and unknown expressions. A call result is an assumption unless a supported expression and its source evidence supply the operation. The reader never invokes a target. UI values remain independent of the stored graph, annotations and test results.
+
+A [scenario](../../client/src/features/scenario/scenario.ts) uses three-valued logic. False can resolve a conjunction with an unknown operand. True can resolve a disjunction. A missing value remains unknown even when an explicit null would activate a default. Reachability starts at the projected entry and follows the displayed successors. Only a resolved binary choice can exclude an alternative. A join remains possible if any retained edge reaches it. Each skipped step points back to a blocked edge and the source decision that removed it.
+
 ## Database evidence
 
 The snapshot stores [mapping and access observations](../../server/Graph.Domain/DatabaseLineage.cs) by owning method, source line and entity identity. The identity combines the declaring assembly name with the qualified CLR type. Each entity must have one distinct explicit table name to enter the projection. Two types can map to the same physical table. Counts describe mapped entities, and each has its own evidence.

@@ -2,7 +2,7 @@ import type { Flow, Step } from '../control-flow/flow-model';
 import type { Lineage, Access, Save } from '../../lineage-model';
 import type { Edge, Vertex } from '../../model';
 
-export type Effect = { kind: string; table?: string; line: number };
+export type Effect = { step:number; kind: string; table?: string; line: number };
 export type Block = { id: number; members: Step[]; failures: Step[]; effects: Effect[]; title: string };
 export type Story = {
   flow: Flow;
@@ -41,8 +41,8 @@ function effectsByStep(flow: Flow, lineage?: Lineage) {
     const id = matches[0].id;
     const effect: Effect =
       'kind' in site
-        ? { kind: site.kind, table: names.get(site.table), line: site.line }
-        : { kind: 'save', line: site.line };
+        ? { step:id, kind: site.kind, table: names.get(site.table), line: site.line }
+        : { step:id, kind: 'save', line: site.line };
     if (!result.has(id)) result.set(id, []);
     result.get(id)!.push(effect);
   }

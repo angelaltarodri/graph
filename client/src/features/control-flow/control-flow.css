@@ -665,3 +665,125 @@
     padding: 4px 6px;
   }
 }
+.summary .scenario-launch {
+  background: #e2f5ef;
+  color: #066e60;
+  border: 1px solid #c2e7dc;
+  font-weight: 630;
+  white-space: nowrap;
+}
+.summary .scenario-launch:hover,
+.summary .scenario-launch.current {
+  background: #047965;
+  color: white;
+}
+.summary .scenario-end {
+  color: #405475;
+  background: #eef3f8;
+}
+.summary .scenario-count {
+  font-size: 12px;
+  color: #46607c;
+}
+.step[data-result='Excluded']:not([aria-pressed='true']):not(:hover),
+.fork[data-path='excluded']:not(:hover),
+.route[data-path='excluded'] {
+  background: #f6f8fa;
+  border: 1px dashed #c4cfdc;
+  box-shadow: none;
+  color: #748397;
+  --tone: #79899c;
+}
+.step[data-result='Excluded']:not([aria-pressed='true']) strong {
+  color: #7a889b;
+}
+.step[data-result='Possible']:not([aria-pressed='true']) {
+  border-left: 3px solid #429e90;
+}
+.step:is([data-result='Yes'], [data-result='No']):not([aria-pressed='true']) {
+  border-color: #52af9a;
+  --tone: #057967;
+  --tint: #f1faf7;
+}
+.step[data-result='Open']:not([aria-pressed='true']) {
+  border-color: #dfb369;
+  --tone: #965b0b;
+  --tint: #fff9ef;
+}
+.step .outcome {
+  font-weight: 700;
+  background: #ffffff88;
+  opacity: 1;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+.step[aria-pressed='true'] .outcome {
+  background: #ffffff24;
+}
+.link-path[data-path='possible'],
+.link-path[data-path='chosen'] {
+  stroke: #078472;
+  stroke-width: 2.25;
+}
+.link-path[data-path='open'] {
+  stroke: #bb7c22;
+  stroke-dasharray: 5 4;
+}
+.link-path[data-path='excluded'] {
+  stroke: #cbd6e2;
+  stroke-dasharray: 3 5;
+  stroke-width: 1.25;
+}
+.fork[data-path='chosen'] {
+  background: #077865;
+  border-color: #077865;
+  color: white;
+}
+.fork[data-path='open'] {
+  background: #fff9ee;
+  color: #925709;
+  border-color: #e2bd7d;
+}
+.explanation {
+  background: #eaf7f3;
+  border: 1px solid #cee9e1;
+  padding: 12px;
+  line-height: 1.55;
+  font-size: 12px;
+  border-radius: 9px;
+  color: #225d56;
+  overflow-wrap: anywhere;
+  margin-bottom: 12px;
+}
+.explanation[data-result='Excluded'] {
+  background: #f3f6fa;
+  color: #405672;
+  border-color: #dbe4ef;
+}
+.explanation[data-result='Open'] {
+  background: #fff8e9;
+  color: #915d15;
+  border-color: #f8e1b2;
+}
+.explanation button {
+  display: flex;
+  margin-top: 6px;
+  white-space: normal;
+  text-align: left;
+  color: #007564;
+  font-weight: 600;
+}
+@container (max-width:970px) {
+  .inspector.exploring {
+    max-height: 45%;
+    min-height: 160px;
+  }
+}
+@container (max-width:650px) {
+  .summary .scenario-count {
+    display: none;
+  }
+  .summary .scenario-launch {
+    font-size: 11px;
+  }
+}

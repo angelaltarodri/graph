@@ -1,0 +1,153 @@
+<div class="top">
+  <strong>Scenario Explorer</strong>
+  <button class="reset" [disabled]="!trial.values.size" (click)="clear()">Reset</button>
+</div>
+<p class="intro">Try sample values. Open decisions keep both paths. No code runs.</p>
+@if (warning) {
+  <p class="warning" role="status">{{ warning }}</p>
+}
+<div class="stats" aria-live="polite">
+  <button (click)="choose('decisions', 'Resolved')">
+    <b>{{ trial.resolved }}</b
+    >Resolved
+  </button>
+  <button (click)="choose('decisions', 'Open')">
+    <b>{{ trial.open }}</b
+    >Open
+  </button>
+  <button (click)="choose('decisions', 'Excluded')">
+    <b>{{ trial.excluded }}</b
+    >Excluded steps
+  </button>
+</div>
+<div class="tabs" role="group" aria-label="Scenario options">
+  <button (click)="choose('inputs')" [attr.aria-pressed]="tab === 'inputs'">Inputs</button>
+  <button (click)="choose('assumptions')" [attr.aria-pressed]="tab === 'assumptions'">Assumptions</button>
+  <button (click)="choose('decisions')" [attr.aria-pressed]="tab === 'decisions'">Decisions</button>
+</div>
+<p class="hint">
+  {{
+    tab === 'assumptions'
+      ? 'Assume stored values and call results. Graph does not read a database.'
+      : tab === 'inputs'
+        ? 'Set method parameters. Unknown and null have different meanings.'
+        : 'Select a decision to see its source and why each path remains open or is excluded.'
+  }}
+</p>
+<label class="filter"
+  ><lucide-icon name="search" [size]="14" /><input
+    type="search"
+    [(ngModel)]="filter"
+    placeholder="Filter by name or line"
+    aria-label="Filter scenario"
+/></label>
+@if (tab === 'decisions') {
+  @if (group) {
+    <button class="remove-filter" (click)="choose('decisions')">{{ group }} · Show all decisions</button>
+  }
+  @for (s of checks; track s.id) {
+    <button class="check" (click)="inspect.emit(s.id)" [attr.data-check]="s.line">
+      <span
+        ><small>L{{ s.line }}</small
+        ><b [attr.data-result]="trial.status(s.id)">{{ trial.status(s.id) }}</b></span
+      >
+      <strong>{{ s.hint?.title || s.label }}</strong>
+      <small>{{ trial.reason(s.id) }}</small>
+    </button>
+  } @empty {
+    <p>No matching decisions.</p>
+  }
+} @else {
+  @for (f of fields; track f.id) {
+    @let raw = value(f);
+    <div
+      class="trial-field"
+      [class.relevant]="active != null && f.sites.has(active)"
+      [attr.data-field]="f.path"
+    >
+      <div class="field-name">
+        <strong>{{ f.label }}</strong>
+        <button class="line" [title]="'Go to decision at line ' + f.step.line" (click)="jump.emit(f.step.id)">
+          L{{ f.step.line }} <lucide-icon name="arrow-right" [size]="12" />
+        </button>
+      </div>
+      <small>{{ f.path }}</small>
+      @if (trial.implicit(f)) {
+        <small> · From nested values</small>
+      }
+      @if (f.type === 'boolean' || f.type === 'presence') {
+        <div class="options" role="group" [attr.aria-label]="f.path">
+          @for (
+            v of f.type === 'presence' ? ['', 'present', 'null'] : ['', 'true', 'false', 'null'];
+            track v
+          ) {
+            <button [attr.aria-pressed]="raw === v" (click)="set(f, v)">{{ v || 'Unknown' }}</button>
+          }
+        </div>
+      } @else {
+        <div class="value">
+          <input
+            [attr.aria-label]="f.path"
+            [placeholder]="
+              raw === 'null'
+                ? 'Null'
+                : raw === '='
+                  ? 'Empty string'
+                  : f.type === 'number'
+                    ? 'Enter number'
+                    : 'Enter text'
+            "
+            [attr.inputmode]="f.type === 'number' ? 'decimal' : 'text'"
+            [maxlength]="f.type === 'number' ? 60 : 160"
+            autocomplete="off"
+            spellcheck="false"
+            [ngModel]="raw === 'null' ? '' : f.type === 'text' ? raw.slice(1) : raw"
+            (ngModelChange)="set(f, $event && f.type === 'text' ? '=' + $event : $event)"
+          />
+          <select
+            [attr.aria-label]="'Value type for ' + f.path"
+            [ngModel]="raw === 'null' ? 'null' : raw === '=' ? '=' : raw ? 'typed' : ''"
+            (ngModelChange)="set(f, $event)"
+          >
+            <option value="">Unknown</option>
+            <option value="null">Null</option>
+            @if (f.type === 'text') {
+              <option value="=">Empty</option>
+            }
+            <option value="typed" disabled>Value</option>
+          </select>
+        </div>
+        @if (f.type === 'number' && raw && raw !== 'null' && !numberPattern.test(raw)) {
+          <p class="warning">Enter a decimal number. This value remains unknown.</p>
+        }
+        @if (f.choices.size) {
+          <div class="choices">
+            @for (v of f.choices; track v) {
+              <button (click)="set(f, '=' + v)" [attr.aria-pressed]="raw === '=' + v">
+                {{ v || 'Empty' }}
+              </button>
+            }
+          </div>
+        }
+      }
+    </div>
+  } @empty {
+    <p>
+      {{
+        filter
+          ? 'No matching fields.'
+          : 'No supported fields here. Check the other tabs for available evidence.'
+      }}
+    </p>
+  }
+}
+<p class="privacy">
+  Values stay in this browser. Use fictional data only.
+  <button (click)="showForget = !showForget">Manage saved values</button>
+</p>
+@if (showForget) {
+  <div class="warning">
+    Earlier links for this flow will lose their inputs.
+    <button (click)="clear(); forget.emit(); showForget = false">Clear saved values for this flow</button>
+  </div>
+}

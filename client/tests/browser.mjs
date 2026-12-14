@@ -42,6 +42,17 @@ try {
   await page.locator('.route.helper').filter({ hasText: 'OpenRepository.Handle' }).click();
   await page.locator('.step').filter({ hasText: 'Enter lock' }).waitFor();
   await checkGestures(page, page.locator('.step[aria-pressed=true]'));
+  await page.getByTitle('Scenario Explorer').click();
+  await page.locator('graph-scenario .tabs').getByText('Assumptions').click();
+  const directory = page.locator('[data-field="Directory.Exists()"]');
+  const watch = page.locator('.step').filter({ hasText: /watch/i });
+  await directory.getByRole('button', { name: 'false', exact: true }).click();
+  const skipped = watch.and(page.locator('[data-result=Excluded]'));
+  await skipped.waitFor();
+  const watchId = await skipped.getAttribute('data-step');
+  await directory.getByRole('button', { name: 'true', exact: true }).click();
+  await page.locator('[data-step="' + watchId + '"][data-result=Possible]').waitFor();
+  await page.getByTitle('Close scenario').click();
   await page.getByLabel('Back to caller').click();
   await page.locator('.route.helper').filter({ hasText: 'OpenRepository.Handle' }).waitFor();
   await page.getByTitle('Open call graph').click();

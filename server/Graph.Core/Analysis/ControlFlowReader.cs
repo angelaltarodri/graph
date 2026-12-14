@@ -24,6 +24,7 @@ public static class ControlFlowReader
         readonly ILookup<int, CallHint> hints = graph.Hints.Where(h => h.Owner == method.Id).ToLookup(h => h.Site);
         readonly Dictionary<string, SyntaxNode> roots = [];
         readonly Dictionary<string, bool> throwing = [];
+        ScenarioReader? scenario;
         readonly List<FlowStep> steps = [];
         readonly HashSet<string> warnings = [];
         readonly ILookup<int?, Link> sites = graph.Links.Where(e => e.From == method.Id &&
@@ -51,6 +52,7 @@ public static class ControlFlowReader
 
         ControlFlow BuildBody(SyntaxNode syntax)
         {
+            scenario = new ScenarioReader(graph, method, Declaration, depth == 0 ? syntax : Declaration(method)!);
             if (sites[null].Any()) warnings.Add("This snapshot lacks precise call sites. Rescan to follow helpers.");
             if (graph.Unresolved.TryGetValue(method.Path, out var lines) &&
                 lines.Any(line => line >= method.Line && line <= method.End))
@@ -79,7 +81,7 @@ public static class ControlFlowReader
                 if (reachable.Add(id))
                     foreach (var edge in steps[id].Branches) pending.Push(edge.To);
             return new(method.Id, first, steps.Where(s => reachable.Contains(s.Id)).OrderBy(s => s.Line)
-                .ThenByDescending(s => s.Id).ToList(), warnings.Order().ToList());
+                .ThenByDescending(s => s.Id).ToList(), warnings.Order().ToList(), scenario.Parameters);
         }
 
         static int Line(SyntaxNode node) => node.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
@@ -143,7 +145,10 @@ public static class ControlFlowReader
             }
             var step = new FlowStep(id, kind, label, syntax == null ? method.End : Line(syntax),
                 syntax?.GetLocation().GetLineSpan().EndLinePosition.Line + 1 ?? method.End, source, [], calls,
-                hint, syntax?.SpanStart, syntax?.Span.End, callback);
+                hint, syntax?.SpanStart, syntax?.Span.End, callback,
+                kind == "decision" && syntax is ExpressionSyntax condition ? scenario!.Read(condition) : null,
+                kind == "action" ? ScenarioReader.CreatedMember(syntax) : null,
+                primary != null && calls.Any(c => c.Primary) ? scenario!.Forwarded(primary) : null);
             steps.Add(step);
             if (next != null) Connect(id, "Next", next.Value);
             return id;

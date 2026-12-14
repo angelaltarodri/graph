@@ -42,6 +42,19 @@ An installed package may be used through extension methods, configuration, gener
 - **Data access** links a step to the current model. Inspect the table name, access kind and source. **Save call** locates a request to save changes.
 - The header counts visible cards and branching cards. **Total exits** includes folded exits. **Related tests** counts distinct test definitions that directly call the selected step's method. A test result describes a run of the test. The method link cannot tell you which branch it exercised.
 
+## Reading a scenario
+
+Graph evaluates supported conditions against the values you provide. The result describes potential paths in the displayed source, with the same boundaries as Business flow.
+
+| Diagram label | Meaning |
+| --- | --- |
+| Yes or No | The supplied values resolve a condition. Green indicates the selected answer. A selected answer can lead to a failure. |
+| Open | The available evidence leaves alternatives. Amber marks an unresolved choice. Loops, switches and callback timing remain open. |
+| Possible | At least one path to this step remains. An earlier unknown decision or a call outside the model may still prevent it. |
+| Excluded | No displayed path reaches this step under the current values. Gray dashed paths stay inspectable. Look for the blocking decision in the side panel. |
+
+An excluded edge can point to a possible step when a second path enters the same step. The counts describe source decisions and steps. They cannot predict frequencies, count executed tests, establish branch coverage or verify a transaction. A callback and its caller continuation are separate contexts. The caller can remain possible after a rejection in the callback because exception propagation is unknown.
+
 ## Reading control flow
 
 Arrows in **Control flow** show possible next steps within the selected method. A decision has labeled alternatives. Several incoming paths can share a continuation, marked **Join**. A purple dashed arrow returns to a loop. **Return**, **Throw** and **End** finish a local path. The branch count includes decisions, switches and loops. Exit counts describe terminal sites, even when several paths share an exit.

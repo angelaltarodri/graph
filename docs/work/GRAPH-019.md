@@ -28,4 +28,6 @@ Milestone 4 provides [Business flow](../user-guide.md#read-a-business-flow). It 
 
 Milestone 4.1 adds [view links](../user-guide.md#reopen-a-view), test context, selected framework captions, registration evidence, a bounded operation overview and a detailed view of the owning method. See [validation and limits](../experiments/EXP-008.md).
 
-Next, implement milestone 5. Keep supplied values separate from stored-state assumptions. Test explicit values, fallback branches and rejection paths against independent operations. Keep both outcomes when the evidence is insufficient to exclude one.
+Milestone 5 adds [Scenario Explorer](../user-guide.md#explore-a-scenario) to Business flow. Supply parameters and explicit assumptions, review open decisions, inspect the cause of a skipped step and follow the source. [Scenario checks](../experiments/EXP-009.md) cover direct forwarding, renamed rules, an optional branch, a default and several rejection paths.
+
+The initial milestone is implemented for a bounded set of source constructs. Further work includes richer expression support, propagation through framework pipelines, and explanations across more than one delegated layer. The framework work in [GRAPH-005](GRAPH-005.md) remains active. Recovery and observed execution stay separate.

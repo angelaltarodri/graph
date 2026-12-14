@@ -2,6 +2,15 @@ import { Component, ElementRef, EventEmitter, Input, Output, SimpleChanges, View
 import { FormsModule } from '@angular/forms';
 import { LucideAngularModule } from 'lucide-angular';
 import { key, ViewState } from '../navigation/view-link';
+import { Scenario, Tab } from '../scenario/scenario';
+import { ScenarioPanel } from '../scenario/scenario-panel';
+import {
+  saveScenario,
+  restoreScenario,
+  forgetScenarios,
+  sampleLink,
+  applySample,
+} from '../scenario/scenario-store';
 import { operation, callKinds } from '../business-flow/operation';
 import { classify, labels, testing, Purpose } from '../navigation/purpose';
 import { api } from '../../api';
@@ -26,7 +35,7 @@ interface ReturnPoint {
 @Component({
   selector: 'graph-control-flow',
   standalone: true,
-  imports: [FormsModule, LucideAngularModule, ScrollViewport],
+  imports: [FormsModule, LucideAngularModule, ScrollViewport, ScenarioPanel],
   templateUrl: 'control-flow.html',
   styleUrl: 'control-flow.css',
 })
@@ -100,9 +109,105 @@ export class ControlFlowView {
   get block() {
     return this.selected && this.story?.blocks.get(this.selected.id);
   }
+  trial?: Scenario;
+  trialId = 'new';
+  trialTab: Tab = 'inputs';
+  editing = false;
+  trialWarning = '';
+  private scope = '';
+  exportTrial() {
+    return this.trial && this.trial.values.size ? sampleLink(this.scope, this.trial) : undefined;
+  }
+  private initScenario(v?: ViewState) {
+    this.trial = new Scenario(this.raw!);
+    this.scope = key(
+      JSON.stringify([
+        this.repo,
+        this.signature,
+        this.detailed,
+        this.raw!.steps.map((s) => [s.id, s.rule, s.forwarded, s.createdMember, s.branches]),
+      ]),
+    );
+    this.trialId = 'new';
+    this.trialWarning = '';
+    this.editing = !v || !!v.panel;
+    this.trialTab =
+      v?.panel === 'assumptions' || v?.panel === 'decisions'
+        ? v.panel
+        : [...this.trial.fields.values()].some((f) => !f.state)
+          ? 'inputs'
+          : this.trial.fields.size
+            ? 'assumptions'
+            : 'decisions';
+    if (v?.scenario && v.scenario !== 'new') {
+      try {
+        if (
+          v.scenario.startsWith('sample.')
+            ? applySample(this.scope, v.scenario, this.trial)
+            : restoreScenario(localStorage, this.scope, v.scenario, this.trial)
+        ) {
+          if (v.scenario.startsWith('sample.')) {
+            this.saveTrial();
+            return;
+          }
+          this.trialId = v.scenario;
+          return;
+        }
+      } catch {}
+      this.editing = true;
+      this.trialWarning =
+        'Saved values are unavailable in this browser or the flow changed. Starting with unknowns.';
+    }
+  }
+  saveTrial() {
+    if (!this.trial) return;
+    try {
+      this.trialId = saveScenario(localStorage, this.scope, this.trial);
+      this.trialWarning = '';
+    } catch {
+      this.trialId = 'unsaved';
+      this.trialWarning = 'Browser storage is unavailable. These values will be lost on reload.';
+    }
+  }
+  forgetTrials() {
+    try {
+      forgetScenarios(localStorage, this.scope);
+    } catch {
+      this.trialWarning = 'Could not clear browser storage.';
+    }
+  }
+  toggleEditor() {
+    this.editing = !this.editing;
+    if (this.editing && this.trial && this.selected) {
+      const field = [...this.trial.fields.values()].find((f) => f.sites.has(this.selected!.id));
+      if (field) this.trialTab = field.state ? 'assumptions' : 'inputs';
+    }
+    this.inspector?.nativeElement.scrollTo(0, 0);
+  }
+  toggleScenario() {
+    if (!this.selected || !this.raw) return;
+    const id = this.selected.id;
+    if (this.trial) this.trial = undefined;
+    else this.initScenario();
+    this.history = [];
+    this.hover = undefined;
+    this.hovered = undefined;
+    this.project();
+    this.updateMatches();
+    this.select(id, false, false);
+    requestAnimationFrame(() => {
+      if (this.selected) this.viewport?.reveal(this.selected.id);
+    });
+  }
+  inspectStep(id: number, scroll = true) {
+    this.editing = false;
+    this.select(id, scroll);
+  }
   collapsed(step: Step) {
     const b = this.story?.blocks.get(step.id);
-    return !this.detailed && b && !this.expanded.has(b.id) && b.members.length > 1 ? b : undefined;
+    return !this.trial && !this.detailed && b && !this.expanded.has(b.id) && b.members.length > 1
+      ? b
+      : undefined;
   }
   active(w: Wire) {
     if (this.hover) return this.hover === w;
@@ -113,6 +218,11 @@ export class ControlFlowView {
     return w.failure ? 3 : this.active(w) ? 1 : w.back ? 2 : 0;
   }
   showTests() {
+    if (this.trial && this.editing) {
+      this.editing = false;
+      requestAnimationFrame(() => this.showTests());
+      return;
+    }
     const el = this.testList?.nativeElement;
     if (el) {
       el.open = true;
@@ -130,6 +240,8 @@ export class ControlFlowView {
       ...this.viewport?.position(),
       level: this.business ? (this.detailed ? 'detailed' : 'overview') : undefined,
       step: this.selected?.id,
+      scenario: this.trial ? this.trialId : undefined,
+      panel: this.trial && this.editing ? this.trialTab : undefined,
       signature: this.signature,
       find: this.query,
       match: this.query ? this.index : undefined,
@@ -145,6 +257,8 @@ export class ControlFlowView {
     }
     this.revision();
     const same = !v.signature || v.signature === this.signature;
+    this.trial = undefined;
+    if (this.business && v.scenario && same) this.initScenario(v);
     this.expanded = new Set(
       same && v.groups ? v.groups.split(',').map(Number).filter(Number.isSafeInteger) : [],
     );
@@ -189,6 +303,7 @@ export class ControlFlowView {
     const ticket = ++this.ticket;
     const restore = this.restore?.owner === this.focus.id ? this.restore : undefined;
     this.restore = undefined;
+    this.trial = undefined;
     this.raw = this.overview = this.detail = undefined;
     this.detailed = restore?.detailed ?? false;
     this.data = undefined;
@@ -297,7 +412,7 @@ export class ControlFlowView {
   }
   private project() {
     this.story = this.business
-      ? businessFlow(this.raw!, this.observations, this.expanded, this.detailed)
+      ? businessFlow(this.raw!, this.observations, this.expanded, this.detailed || !!this.trial)
       : undefined;
     this.data = this.story?.flow ?? this.raw!;
     for (const step of this.story?.flow.steps ?? []) {
@@ -370,7 +485,7 @@ export class ControlFlowView {
     if (this.previous?.id === this.trail.at(-1)?.owner) this.restore = this.trail.pop();
     this.back.emit();
   }
-  select(id: number, scroll = true, remember = true) {
+  select(id: number, scroll = true, remember = true, resetPanel = true) {
     id = this.story?.visible.get(id) ?? id;
     const card = this.diagram?.nodes.get(id);
     if (!card) return;
@@ -381,7 +496,7 @@ export class ControlFlowView {
       if (!this.testIndex.has(id)) this.testIndex.set(id, relatedTests(id, this.snapshot.links, this.nodes));
       this.tests = this.testIndex.get(id)!;
     }
-    this.inspector?.nativeElement.scrollTo(0, 0);
+    if (resetPanel) this.inspector?.nativeElement.scrollTo(0, 0);
     if (scroll) this.viewport?.reveal(id);
   }
   undo() {

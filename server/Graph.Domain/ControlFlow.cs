@@ -8,5 +8,6 @@ public record FlowCall(string Target, string Kind, int Line, bool Primary = fals
 public record FlowHint(string Role, string Subject, string Title);
 public record FlowStep(int Id, string Kind, string Label, int Line, int End, string Source,
     List<FlowBranch> Branches, List<FlowCall> Calls, FlowHint? Hint = null, int? StartOffset = null, int? EndOffset = null,
-    ControlFlow? Callback = null);
-public record ControlFlow(string Owner, int? First, List<FlowStep> Steps, List<string> Warnings);
+    ControlFlow? Callback = null, ScenarioRule? Rule = null, string? CreatedMember = null,
+    string?[]? Forwarded = null);
+public record ControlFlow(string Owner, int? First, List<FlowStep> Steps, List<string> Warnings, string[]? Parameters = null);

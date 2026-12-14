@@ -925,6 +925,10 @@
             Open on this Graph installation. Links include visible searches and filters. Private notes stay in
             the local catalog.
           </p>
+          @if(flow?.trial?.values?.size){
+            <label class="row"><input type="checkbox" [(ngModel)]="includeScenario" /> Include scenario values in links</label>
+            <p>{{includeScenario?'Anyone with the URL can read these values. Only share fictional inputs.':'The values stay in this browser. Other browsers will open the view without them.'}}</p>
+          }
           @for (frozen of [false, true]; track frozen) {
             <div class="link-option">
               <strong>{{ frozen ? 'Snapshot link' : 'Live link' }}</strong>

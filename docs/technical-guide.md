@@ -59,6 +59,14 @@ The same control-flow request returns optional syntax-derived captions and sourc
 
 Both flow views align parallel branches by parent, reserve distinct ports and horizontal intervals and route long paths outside the rows they span. Hover or focus highlights individual alternatives. See [EXP-007](experiments/EXP-007.md) for checks and limits.
 
+## Scenario Explorer
+
+[ScenarioReader](../server/Graph.Core/Analysis/ScenarioReader.cs) adds optional terms to the on-demand flow response. It reads the saved declaration, simple local aliases, null and type patterns, short-circuit expressions, selected string operations and direct assignments. It follows up to three levels of simple static expression-bodied helpers at matching call sites, retaining helper source locations. It limits expression work per decision. The persisted analyzer revision stays at 17 because the snapshot format and indexed observations are unchanged.
+
+The [operation projection](../client/src/features/business-flow/operation.ts) scopes each delegation separately. A direct positional argument from a parameter can bind to the receiving parameter. The client makes no assumption about arbitrary object mappings, indirect dispatch payloads or callback timing. [Scenario evaluation](../client/src/features/scenario/scenario.ts) compares decimal strings using scaled integers, keeps unsupported cases open and walks reachable steps with a visited set. A second pass considers direct object creation at the incoming edges of a null check. This is a local inference, without general heap or alias analysis.
+
+[Scenario storage](../client/src/features/scenario/scenario-store.ts) uses browser-local records scoped to the repository, projection, owning method hashes and rule evidence. A separately requested export embeds indexed values in the fragment. See [the walkthrough](user-guide.md#reopen-a-scenario) and [validation](experiments/EXP-009.md).
+
 ## Database lineage
 
 During method analysis, [EfCoreReader](../server/Graph.Core/Analysis/EntityFrameworkCore/EfCoreReader.cs) inspects typed EF Core receivers, including `DbSet<T>`, `Set<T>()`, context calls and entity configuration builders. It recognizes constant table names with optional schemas, selected fluent relationships, query chains, simple navigation projections and writes. Inference for assignments to tracked or added entities is local to a method. It skips explicit no-tracking chains for tracked updates. It cannot evaluate global tracking options, follow arbitrary aliases or establish which entity state reaches a save.

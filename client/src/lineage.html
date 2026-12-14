@@ -74,88 +74,90 @@
           selected ? 'Direct access sites' : follow ? 'Up to 4 hops' : 'Selected method only'
         }}</small>
       </div>
-      <section class="flow" aria-label="Read and write relationships">
-        @for (lane of lanes; track lane.title; let left = $first) {
-          <div class="lane" [class.writes]="lane.write" [class.right]="!left">
-            <h3>
-              {{ lane.title }} <span>{{ lane.groups.length }}</span>
-            </h3>
-            <div class="stack">
-              @for (group of lane.groups.slice(0, lane.limit); track group.id) {
-                <button
-                  class="data-card"
-                  [class.picked]="active === group"
-                  (click)="select(group)"
-                  [attr.aria-pressed]="active === group"
-                >
-                  <lucide-icon [name]="selected ? 'square-function' : 'database'" [size]="16" />
-                  <span>
-                    <b>{{ selected ? name(group.id) : tableName(group.id) }}</b>
-                    @if (selected) {
-                      <small
-                        >{{ nodes.get(group.id)?.kind === 'test' ? 'Test · ' : ''
-                        }}{{ nodes.get(group.id)?.detail }}</small
-                      >
-                    }
-                    <small
-                      >{{ group.operations }}
-                      @if (group.conditional) {
-                        · Conditional
-                      }
-                      @if (group.items.length > 1) {
-                        · {{ group.items.length }} sites
-                      }
-                    </small>
-                  </span>
-                </button>
-              } @empty {
-                <div class="none">No {{ lane.title.toLowerCase() }} detected</div>
-              }
-            </div>
-            @if (lane.groups.length > lane.limit) {
-              <button class="more" (click)="lane.limit+=12">
-                Show more · {{ lane.groups.length - lane.limit }} left
-              </button>
-            }
-          </div>
-        }
-        <div class="hub">
-          @if (selected) {
-            <div class="hub-card">
-              <div><lucide-icon name="database" [size]="16" />Table</div>
-              <strong>{{ selected.name }}</strong>
-              <small>{{ selected.entity }}</small>
-              <button (click)="source(selected)">
-                View mapping · L{{ selected.line }} <lucide-icon name="file-code-2" [size]="14" />
-              </button>
-            </div>
-          } @else {
-            <div class="hub-card">
-              <div>
-                <lucide-icon name="workflow" [size]="16" />{{ focus.endpoint ? 'Endpoint' : 'Operation' }}
-              </div>
-              <strong>{{ label(focus) }}</strong>
-              <small>{{ context(focus) }}</small>
-              <button (click)="method(focus.id)">
-                Call graph <lucide-icon name="arrow-right" [size]="14" />
-              </button>
-            </div>
-            @if (scope.saves.length) {
-              <div class="saves">
-                <h3>Save calls · {{ scope.saves.length }}</h3>
-                @for (save of scope.saves; track $index) {
+      <graph-viewport [embedded]="true" name="Lineage diagram">
+        <section class="flow" aria-label="Read and write relationships">
+          @for (lane of lanes; track lane.title; let left = $first) {
+            <div class="lane" [class.writes]="lane.write" [class.right]="!left">
+              <h3>
+                {{ lane.title }} <span>{{ lane.groups.length }}</span>
+              </h3>
+              <div class="stack">
+                @for (group of lane.groups.slice(0, lane.limit); track group.id) {
                   <button
-                    [title]="name(save.owner) + ' · ' + (save.condition || save.via)"
-                    (click)="source(save)"
+                    class="data-card"
+                    [class.picked]="active === group"
+                    (click)="select(group)"
+                    [attr.aria-pressed]="active === group"
                   >
-                    {{ save.via }} <b>L{{ save.line }}</b>
+                    <lucide-icon [name]="selected ? 'square-function' : 'database'" [size]="16" />
+                    <span>
+                      <b>{{ selected ? name(group.id) : tableName(group.id) }}</b>
+                      @if (selected) {
+                        <small
+                          >{{ nodes.get(group.id)?.kind === 'test' ? 'Test · ' : ''
+                          }}{{ nodes.get(group.id)?.detail }}</small
+                        >
+                      }
+                      <small
+                        >{{ group.operations }}
+                        @if (group.conditional) {
+                          · Conditional
+                        }
+                        @if (group.items.length > 1) {
+                          · {{ group.items.length }} sites
+                        }
+                      </small>
+                    </span>
                   </button>
+                } @empty {
+                  <div class="none">No {{ lane.title.toLowerCase() }} detected</div>
                 }
               </div>
-            }
+              @if (lane.groups.length > lane.limit) {
+                <button class="more" (click)="lane.limit+=12">
+                  Show more · {{ lane.groups.length - lane.limit }} left
+                </button>
+              }
+            </div>
           }
-        </div>
-      </section>
+          <div class="hub">
+            @if (selected) {
+              <div class="hub-card">
+                <div><lucide-icon name="database" [size]="16" />Table</div>
+                <strong>{{ selected.name }}</strong>
+                <small>{{ selected.entity }}</small>
+                <button (click)="source(selected)">
+                  View mapping · L{{ selected.line }} <lucide-icon name="file-code-2" [size]="14" />
+                </button>
+              </div>
+            } @else {
+              <div class="hub-card">
+                <div>
+                  <lucide-icon name="workflow" [size]="16" />{{ focus.endpoint ? 'Endpoint' : 'Operation' }}
+                </div>
+                <strong>{{ label(focus) }}</strong>
+                <small>{{ context(focus) }}</small>
+                <button (click)="method(focus.id)">
+                  Call graph <lucide-icon name="arrow-right" [size]="14" />
+                </button>
+              </div>
+              @if (scope.saves.length) {
+                <div class="saves">
+                  <h3>Save calls · {{ scope.saves.length }}</h3>
+                  @for (save of scope.saves; track $index) {
+                    <button
+                      [title]="name(save.owner) + ' · ' + (save.condition || save.via)"
+                      (click)="source(save)"
+                    >
+                      {{ save.via }} <b>L{{ save.line }}</b>
+                    </button>
+                  }
+                </div>
+              }
+            }
+          </div>
+        </section>
+      </graph-viewport>
       <div class="tip">
         <lucide-icon name="info" [size]="14" />{{
           selected

@@ -25,6 +25,9 @@ assert.ok(
   repo && term && /^[0-9a-f]{64}$/.test(fingerprint),
   'Supply a registered repository path, full source fingerprint and unique method name.',
 );
+const projection = process.argv.includes('--business')
+  ? await import('../src/features/business-flow/business-model.ts')
+  : null;
 const port = process.env.GRAPH_TEST_PORT || '5199',
   url = 'http://127.0.0.1:' + port;
 const catalog = new DatabaseSync(join(process.env.GRAPH_DATA || '.graph', 'graph.db'), { readOnly: true });
@@ -124,7 +127,13 @@ try {
       api(repoId + '/control-flow?snapshot=' + view.id + '&id=' + encodeURIComponent(methods[0].id)),
     ]);
     assert.ok(flow.first != null && flow.steps.length > 0);
-    return [...digest(view), checksum(lineage), checksum(flow)];
+    const hashes = [...digest(view), checksum(lineage), checksum(flow)];
+    if (projection) {
+      const summary = projection.businessFlow(flow, lineage);
+      assert.equal(summary.visible.size, flow.steps.length);
+      hashes.push(checksum([summary.flow, [...summary.blocks]]));
+    }
+    return hashes;
   };
   browser = await chromium.launch({
     executablePath: process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -191,6 +200,7 @@ try {
     const rebuilt = await api(clean.id + '/view?rev=local');
     assert.equal(rebuilt.metrics.scanKind, 'full');
     assert.deepEqual(await evidence(clean.id, rebuilt, name), digests[i]);
+    if (projection) results.samples[i].businessFlowMatched = true;
     results.samples[i].controlFlowMatched = true;
     results.samples[i].lineageMatched = true;
     results.samples[i].identicalToRebuild = true;

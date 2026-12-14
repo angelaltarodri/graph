@@ -9,7 +9,7 @@ Trace a request through a mediator to the matching handler and its calls. Label 
 
 ## Evidence and boundaries
 
-The [portability study](../experiments/EXP-005.md) adds controller attribute aliases, suppression checks and direct inline Minimal API routes. [HttpRoutes](../../server/Graph.Core/Analysis/AspNetCore/HttpRoutes.cs) identifies each supported lambda as the owner of its own evidence. See the [Business Flow milestones](GRAPH-019.md) for planned control flow and scenario selection.
+The [portability study](../experiments/EXP-005.md) adds controller attribute aliases, suppression checks and direct inline Minimal API routes. [HttpRoutes](../../server/Graph.Core/Analysis/AspNetCore/HttpRoutes.cs) identifies each supported lambda as the owner of its own evidence. See the [Business Flow milestones](GRAPH-019.md) for the summary view and planned scenario selection.
 
 The [navigation study](../experiments/EXP-003.md) followed an attributed endpoint to a candidate handler. [Framework evidence](../../server/Graph.Core/Analysis/MediatR/MediatorDispatch.cs) resolves request types, including overloaded handlers, and represents ambiguous targets separately. The [guard reader](../../server/Graph.Core/Analysis/GuardReader.cs) exposes selected local conditions with source links. See the [walkthrough](../user-guide.md#start-with-an-api-operation) for the inspector and [evidence rules](../reading-the-map.md).
 

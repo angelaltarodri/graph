@@ -1,3 +1,4 @@
+import { checkGestures } from './gestures.mjs';
 import { chromium } from 'playwright-core';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -36,6 +37,14 @@ try {
   await page.getByTitle('GET /api/{repo}/view', { exact: true }).first().click();
   await page.locator('.central .body').filter({ hasText: '/api/{repo}/view' }).waitFor();
   await shot('entry-points');
+  await checkGestures(page, page.locator('.central .body'));
+  await page.getByTitle('Business flow', { exact: true }).click();
+  await page.locator('.route.helper').filter({ hasText: 'OpenRepository.Handle' }).click();
+  await page.locator('.step').filter({ hasText: 'Enter lock' }).waitFor();
+  await checkGestures(page, page.locator('.step[aria-pressed=true]'));
+  await page.getByLabel('Back to caller').click();
+  await page.locator('.route.helper').filter({ hasText: 'OpenRepository.Handle' }).waitFor();
+  await page.getByTitle('Open call graph').click();
   await page.getByTitle('Control flow', { exact: true }).click();
   await page.locator('.route.helper').filter({ hasText: 'OpenRepository.Handle' }).click();
   await page.locator('.inspector h2').filter({ hasText: 'Enter lock' }).waitFor();
@@ -47,6 +56,7 @@ try {
   await page.locator('.tree-row[title*="GraphAnalyzer.Analyze · "]').first().click();
   await page.locator('.central .body').filter({ hasText: 'Analyze' }).waitFor();
   await shot('map');
+  await checkGestures(page, page.locator('.central .body'));
   const board = page.locator('.board');
   const matrix = () =>
     board.evaluate((el) => {
@@ -80,6 +90,18 @@ try {
   assert.ok(Math.abs((200 - horizontal.y) / horizontal.z - (200 - zoomed.y) / zoomed.z) < 0.01);
   const back = await wheel({ metaKey: true, deltaY: 60 });
   assert.ok(Math.abs(back.z - horizontal.z) < 0.0001);
+  const touch = await page.context().newCDPSession(page);
+  await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 });
+  const fingers = (distance) => [
+    { x: 660 - distance, y: 380, id: 1 },
+    { x: 660 + distance, y: 380, id: 2 },
+  ];
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(40) });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(75) });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitForFunction(() => parseInt(document.querySelector('.pct')?.textContent, 10) > 120);
+  await touch.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await touch.detach();
   await page.getByTitle('Fit to view').click();
   await click('Expand graph');
   await page.getByText('Next level', { exact: false }).first().waitFor();
@@ -112,6 +134,7 @@ try {
   await shot('compare');
   await click('Map');
   await page.getByLabel('Graph view').selectOption('structure');
+  await checkGestures(page, page.locator('.central .body'));
   await page.getByTitle('View connection evidence').first().click();
   await page.getByText('Connection evidence').waitFor();
   await page.keyboard.press('Escape');
@@ -120,6 +143,7 @@ try {
   await page.getByTitle('Clear', { exact: true }).click();
   await page.getByLabel('Graph view').selectOption('dependencies');
   await shot('packages');
+  await checkGestures(page, page.locator('.central .body'));
   assert.ok(await page.locator('.card.package').count());
   await page.getByLabel('Graph view').selectOption('calls');
   await page.getByRole('switch').click();

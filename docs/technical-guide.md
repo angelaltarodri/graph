@@ -9,6 +9,8 @@
 | Angular client | [app.ts](../client/src/app.ts) | Repository state, navigation, comparison, notes, and source viewer |
 | Graph projection | [model.ts](../client/src/model.ts) and [canvas.ts](../client/src/canvas.ts) | Visible nodes, SVG paths, zoom, test states, and differences |
 | Entry point navigation | [entry-points.ts](../client/src/features/navigation/entry-points.ts) | Route grouping, reverse handler lookup and initial focus |
+| Business flow | [Step descriptions](../server/Graph.Core/Analysis/StepDescription.cs) and [projection](../client/src/features/business-flow/business-model.ts) | Grouped paths, source references, method tests and local effects |
+| Diagram interaction | [Gestures](../client/src/features/viewport/gestures.ts) and [scrollable diagrams](../client/src/features/viewport/scroll-viewport.ts) | Wheel, keyboard, pinch, drag and zoom |
 | Control flow | [ControlFlowReader.cs](../server/Graph.Core/Analysis/ControlFlowReader.cs), [layout](../client/src/features/control-flow/flow-model.ts) and [view](../client/src/features/control-flow/control-flow.ts) | Per-method branches, exits, loops, source locations and calls |
 | ASP.NET Core | [Program.cs](../server/Graph.Api/Program.cs) and [features](../server/Graph.Api/Features) | Loopback HTTP API, static Angular files, and fingerprint command |
 | Domain | [Model.cs](../server/Graph.Domain/Model.cs) | Portable declarations, evidence, source identities and test records |
@@ -42,6 +44,12 @@ Graph.Api wires the modules together. [OpenRepository](../server/Graph.Api/Featu
 `GET /api/{repo}/control-flow?snapshot={id}&id={node}` uses the saved declaration and its source hash. The C# reader constructs a statement-level graph on demand from Roslyn syntax. It walks each block backwards using its normal successor, passing the appropriate break and continue targets into loops and switches. It supports if/else, statement switches, foreach, for, while, do, local assignments, returns, explicit throws and selected expression bodies. It keeps compound expressions together. Explicit lock bodies retain their local sequence. It does not model synchronisation or exception unwinding. The result is a source-level projection with explicit unresolved boundaries.
 
 The reader rechecks the bodies of eligible throwing helpers in the same snapshot. It excludes nested callback bodies from the enclosing sequence. The client ranks steps from the entry, setting aside back edges during layout and drawing them again as loop paths. See [the walkthrough](user-guide.md#follow-control-flow) and [EXP-006](experiments/EXP-006.md).
+
+## Business flow
+
+The same control-flow request returns optional syntax-derived captions and source spans. Business flow requests lineage in parallel and reuses it within the current snapshot. The [projection](../client/src/features/business-flow/business-model.ts) follows successors, grouping short sequences of preparations and guards. It retains every source step and stops at shared targets and dispatch boundaries. A recognized object creation following guards can share their card with its access evidence. The [model](architecture/graph-model.md#business-flow) describes old snapshots and ambiguity.
+
+Both flow views align parallel branches by parent, reserve distinct ports and horizontal intervals and route long paths outside the rows they span. Hover or focus highlights individual alternatives. See [EXP-007](experiments/EXP-007.md) for checks and limits.
 
 ## Database lineage
 

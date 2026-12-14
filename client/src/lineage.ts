@@ -1,6 +1,7 @@
 import { Component, Input, Output, EventEmitter, SimpleChanges, ViewChild, ElementRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideAngularModule } from 'lucide-angular';
+import { ScrollViewport } from './features/viewport/scroll-viewport';
 import { api } from './api';
 import { Snapshot, Vertex, label, context } from './model';
 import { Access, Table, Group, Lineage, Evidence, project, actionLabels } from './lineage-model';
@@ -8,7 +9,7 @@ import { Access, Table, Group, Lineage, Evidence, project, actionLabels } from '
 @Component({
   selector: 'graph-lineage',
   standalone: true,
-  imports: [FormsModule, LucideAngularModule],
+  imports: [FormsModule, LucideAngularModule, ScrollViewport],
   templateUrl: 'lineage.html',
   styleUrl: 'lineage.css',
 })

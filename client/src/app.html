@@ -201,32 +201,37 @@
         <label class="select mode">
           <lucide-icon
             [name]="
-              mode === 'flow'
-                ? 'git-branch'
-                : mode === 'lineage'
-                  ? 'database'
-                  : mode === 'calls'
-                    ? 'waypoints'
-                    : mode === 'structure'
-                      ? 'list-tree'
-                      : 'boxes'
+              mode === 'business'
+                ? 'workflow'
+                : mode === 'flow'
+                  ? 'git-branch'
+                  : mode === 'lineage'
+                    ? 'database'
+                    : mode === 'calls'
+                      ? 'waypoints'
+                      : mode === 'structure'
+                        ? 'list-tree'
+                        : 'boxes'
             "
             [size]="17"
           />
           <span>{{
-            mode === 'flow'
-              ? 'Control flow'
-              : mode === 'lineage'
-                ? 'Database lineage'
-                : mode === 'calls'
-                  ? 'Call graph'
-                  : mode === 'structure'
-                    ? 'Structure'
-                    : 'Dependencies'
+            mode === 'business'
+              ? 'Business flow'
+              : mode === 'flow'
+                ? 'Control flow'
+                : mode === 'lineage'
+                  ? 'Database lineage'
+                  : mode === 'calls'
+                    ? 'Call graph'
+                    : mode === 'structure'
+                      ? 'Structure'
+                      : 'Dependencies'
           }}</span
           ><lucide-icon name="chevron-down" [size]="14" />
           <select aria-label="Graph view" [ngModel]="mode" (ngModelChange)="setMode($event)">
             <option value="calls">Call graph</option>
+            <option value="business">Business flow</option>
             <option value="flow">Control flow</option>
             <option value="lineage">Database lineage</option>
             <option value="structure">Structure</option>
@@ -235,6 +240,13 @@
         </label>
         <div class="spacer"></div>
         @if (mode === 'calls' && focus?.kind === 'method') {
+          <button
+            class="lineage-shortcut business"
+            title="Business flow"
+            (click)="openFlow(focus!, showOld, true)"
+          >
+            <lucide-icon name="workflow" [size]="15" /><span>Business flow</span>
+          </button>
           <button
             class="lineage-shortcut flow-shortcut"
             title="Control flow"
@@ -246,7 +258,7 @@
             <lucide-icon name="database" [size]="15" /><span>Database lineage</span>
           </button>
         }
-        @if (mode !== 'dependencies' && mode !== 'lineage' && mode !== 'flow') {
+        @if (mode !== 'dependencies' && mode !== 'lineage' && mode !== 'flow' && mode !== 'business') {
           <button
             class="switch"
             role="switch"
@@ -285,14 +297,17 @@
             }
           </div>
         } @else if (page === 'map') {
-          @if (mode === 'flow' && focus && graphSource && repo) {
+          @if ((mode === 'flow' || mode === 'business') && focus && graphSource && repo) {
             <graph-control-flow
               [snapshot]="graphSource"
               [repo]="repo.id"
               [focus]="focus"
+              [business]="mode === 'business'"
+              [testStatus]="showOld ? baseStatus : status"
               [previous]="priorFlow"
+              (switchFlow)="openFlow(focus!, showOld, $event)"
               (openSource)="source($event.node, graphSource, $event.line)"
-              (openMethod)="openFlow($event, showOld)"
+              (openMethod)="openFlow($event, showOld, mode === 'business')"
               (back)="back()"
               (callGraph)="openCall($event)"
             />
@@ -497,6 +512,12 @@
             }
           </div>
           @if (v.kind === 'method') {
+            <button class="outline lineage-inspect" (click)="openFlow(v, selectionVersion === base, true)">
+              <lucide-icon name="workflow" [size]="15" />Business flow<lucide-icon
+                name="arrow-right"
+                [size]="14"
+              />
+            </button>
             <button class="outline lineage-inspect" (click)="openFlow(v, selectionVersion === base)">
               <lucide-icon name="git-branch" [size]="15" />Control flow<lucide-icon
                 name="arrow-right"
@@ -888,7 +909,17 @@
         }
         @case ('shortcuts') {
           <h2>Reading the graph</h2>
-          @if (mode === 'flow') {
+          <p>
+            Scroll to pan. Hold Shift to move horizontally. Hold ⌘ or Ctrl and scroll to zoom at the pointer.
+            Use +, − or 0 with the same modifier over the diagram.
+          </p>
+          @if (mode === 'flow' || mode === 'business') {
+            @if (mode === 'business') {
+              <p>
+                Business flow groups steps using names and local paths. Expand a group to inspect its checks
+                and exits. Related tests call the method. They do not establish branch coverage.
+              </p>
+            }
             <p>
               Follow the arrows from Start. Select a step to inspect its source, choose a branch or follow a
               call. Search by text or line number. Back returns to the previous step.
@@ -916,10 +947,7 @@
               Select a node to inspect its source and connections. Click an arrow label to see the source line
               behind it.
             </p>
-            <p>
-              Scroll to pan. Hold Shift to move horizontally or ⌘ / Ctrl to zoom at the pointer. Drag the
-              canvas to pan. Press ⌘ K or Ctrl K to search.
-            </p>
+            <p>Drag the background to pan. Press ⌘ K or Ctrl K to search.</p>
             <p>
               Read incoming connections on the left and outgoing connections on the right. Purple dashed lines
               show inferred request dispatch. Expand to follow more branches. Click a line number in the

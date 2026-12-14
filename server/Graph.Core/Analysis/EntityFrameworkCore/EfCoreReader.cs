@@ -79,7 +79,7 @@ internal static class EfCoreReader
 
         void Add(ExpressionSyntax at, ITypeSymbol entity, string kind, string via, ITypeSymbol? related = null) =>
             facts.Add(new(method.Id, Key(entity), kind, Line(at), via, related == null ? null : Key(related),
-                kind is "key" or "map" ? null : When(at)));
+                kind is "key" or "map" ? null : When(at), at.SpanStart));
 
         void Insert(ExpressionSyntax argument, ITypeSymbol entity)
         {
@@ -130,7 +130,7 @@ internal static class EfCoreReader
                     Add(fk.Name, dependent, "key", label, Key(dependent) == Key(source) ? target : source);
                 }
                 if (name is "SaveChanges" or "SaveChangesAsync" && Context(Type(member.Expression)))
-                    facts.Add(new(method.Id, "", "save", Line(member.Name), name, Condition: When(member)));
+                    facts.Add(new(method.Id, "", "save", Line(member.Name), name, Condition: When(member), Site: member.Name.SpanStart));
                 if (Operation(name) is { } op && Context(Type(member.Expression)) &&
                     call.ArgumentList.Arguments.FirstOrDefault()?.Expression is { } item && Element(Type(item)) is { } entity)
                 {

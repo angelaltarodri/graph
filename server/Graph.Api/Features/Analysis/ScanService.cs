@@ -10,7 +10,7 @@ internal record ScanResult(Snapshot Snapshot, bool Cached, double AnalysisMs, in
 
 public sealed class ScanService(Catalog catalog, GraphAnalyzer analyzer)
 {
-    const string AnalyzerVersion = "15";
+    const string AnalyzerVersion = "16";
     private AnalysisSession session = new();
     private string? workspaceKey;
     private string? activeSnapshot;

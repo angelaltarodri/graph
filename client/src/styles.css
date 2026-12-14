@@ -1411,3 +1411,21 @@ kbd {
     border: none;
   }
 }
+.lineage-shortcut.business {
+  background: #ecf8f5;
+  color: #087769;
+}
+@media (max-width: 1220px) {
+  .lineage-shortcut span {
+    display: none;
+  }
+  .lineage-shortcut {
+    padding: 6px;
+    border: none;
+  }
+}
+@media (max-width: 490px) {
+  .tools .lineage-shortcut {
+    display: none;
+  }
+}

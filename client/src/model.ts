@@ -117,7 +117,7 @@ export const statuses: Record<string, string> = {
 };
 export const changes: Record<string, string> = { added: 'Added', removed: 'Removed', modified: 'Modified' };
 export type Change = keyof typeof changes;
-export type Mode = 'flow' | 'calls' | 'dependencies' | 'structure' | 'lineage';
+export type Mode = 'business' | 'flow' | 'calls' | 'dependencies' | 'structure' | 'lineage';
 export interface Point {
   x: number;
   y: number;
@@ -366,7 +366,8 @@ export function context(v: Vertex) {
 
 export function wheelMotion(x: number, y: number, unit: number, page: number, shift: boolean, zoom: boolean) {
   const factor = unit === 1 ? 16 : unit === 2 ? page : 1;
-  if (zoom) return { scale: Math.exp(Math.max(-0.22, Math.min(0.22, -y * factor * 0.002))), x: 0, y: 0 };
+  if (zoom)
+    return { scale: Math.exp(Math.max(-0.22, Math.min(0.22, -(y || x) * factor * 0.0035))), x: 0, y: 0 };
   return { scale: 1, x: (shift ? x || y : x) * factor, y: shift ? 0 : y * factor };
 }
 

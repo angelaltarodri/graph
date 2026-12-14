@@ -28,6 +28,23 @@ For the physical layout, choose **Structure** or select a project, folder, file,
 4. Select the handler. Check its declaring class and method in the side panel. **Filter connections** narrows large lists by name, path or relationship. Choose a connection to follow it, or a line number to inspect the caller.
 5. When available, expand **Guard conditions**. Filter by a field, condition or action. Click a result to open the exact branch. Inspect the surrounding conditions to see which inputs reach it. A helper named `Throw` may have its own logic.
 
+## Navigate a diagram
+
+Place the pointer over a diagram. Use the wheel to move vertically, Shift + wheel to move horizontally, or a two-axis trackpad to move in both directions. Drag the background to pan. Hold **⌘** or **Ctrl** and scroll to zoom, or pinch. Use the same modifier with **+**, **−** or **0** over the diagram for keyboard zoom or actual size. If a system gesture intercepts the input, use the diagram buttons. Click the percentage for actual size or **Fit to view** for an overview. In **Database lineage**, these controls apply to the read/write diagram. Evidence and filters keep their text size.
+
+## Read a business flow
+
+Select a method or HTTP action on **Map** and choose **Business flow**. On a small screen, use the view menu. If a controller sends a request, open the **Inferred handler** under **Follow a call** to read its implementation. The back arrow beside the title returns to the caller.
+
+![Business flow with a shipping decision, optional delivery and common invoice insert](images/business-flow.png)
+
+1. Start with the main decisions. In this example **Yes** assigns a delivery and **No** bypasses that step. Both paths reach the invoice insert. Hover or focus an answer to trace its arrow and highlight both ends. Click it to go to the destination. Red arrows lead to explicit or inferred throws.
+2. Select a grouped card. Read **Inside this group**, choose a specific step or select **Expand group** to reveal the checks and exits. **Collapse group** restores the summary. Search for a phrase or line such as `L41` to locate a step inside a group.
+3. Choose **View source** to verify the selected line. Click a **Data access** row to check a table operation. Select **Related tests** in the inspector or the test count above the diagram to see method-level tests, their report status and links to their definitions.
+4. Switch to **Control flow** for statement-level detail and back to **Business flow** for the summary. Follow calls separately. Choosing an answer navigates the source and leaves other possibilities available.
+
+See [how to interpret a summary](reading-the-map.md#reading-business-flow) before using it to assess a change.
+
 ## Follow control flow
 
 Select a method or HTTP action on **Map** and choose **Control flow** in the toolbar, view menu or method details. On Graph itself, open **Analysis/Endpoints.cs → GET /api/{repo}/view** and follow the call to **Open repository**. Each view shows one method.

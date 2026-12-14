@@ -3,12 +3,12 @@ namespace Graph.Domain;
 // Keep facts independent of the resolved model. A mapping in another file can move
 // without invalidating the query that references its entity.
 public record StoreFact(string Owner, string Entity, string Kind, int Line, string Detail,
-    string? Related = null, string? Condition = null);
+    string? Related = null, string? Condition = null, int? Site = null);
 
 public record TableMapping(string Id, string Name, string Entity, string Owner, int Line);
-public record TableAccess(string Owner, string Table, string Kind, int Line, string Via, string? Condition);
+public record TableAccess(string Owner, string Table, string Kind, int Line, string Via, string? Condition, int? Site = null);
 public record TableKey(string Child, string Parent, string Property, string Owner, int Line);
-public record SaveSite(string Owner, int Line, string Via, string? Condition);
+public record SaveSite(string Owner, int Line, string Via, string? Condition, int? Site = null);
 public record DatabaseLineage(List<TableMapping> Tables, List<TableAccess> Accesses, List<TableKey> Keys,
     List<SaveSite> Saves, int Unmapped)
 {
@@ -30,7 +30,7 @@ public record DatabaseLineage(List<TableMapping> Tables, List<TableAccess> Acces
             if (fact.Kind == "map") continue;
             if (fact.Kind == "save")
             {
-                result.Saves.Add(new(fact.Owner, fact.Line, fact.Detail, fact.Condition));
+                result.Saves.Add(new(fact.Owner, fact.Line, fact.Detail, fact.Condition, fact.Site));
                 continue;
             }
             if (!tables.TryGetValue(fact.Entity, out var table))
@@ -44,7 +44,7 @@ public record DatabaseLineage(List<TableMapping> Tables, List<TableAccess> Acces
                     result.Keys.Add(new(table.Id, principal.Id, fact.Detail, fact.Owner, fact.Line));
                 continue;
             }
-            result.Accesses.Add(new(fact.Owner, table.Id, fact.Kind, fact.Line, fact.Detail, fact.Condition));
+            result.Accesses.Add(new(fact.Owner, table.Id, fact.Kind, fact.Line, fact.Detail, fact.Condition, fact.Site));
         }
         return result with { Unmapped = unmapped };
     }

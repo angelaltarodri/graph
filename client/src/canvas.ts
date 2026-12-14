@@ -9,12 +9,15 @@ import {
   ChangeDetectorRef,
 } from '@angular/core';
 import { LucideAngularModule } from 'lucide-angular';
-import { Layout, Vertex, icons, Point, Note, Wire, context, label, wheelMotion, inferred } from './model';
+import { Layout, Vertex, icons, Note, Wire, context, label, inferred } from './model';
+
+import { GraphGestures } from './features/viewport/gestures';
+import { ZoomControls } from './features/viewport/zoom-controls';
 
 @Component({
   selector: 'graph-canvas',
   standalone: true,
-  imports: [LucideAngularModule],
+  imports: [LucideAngularModule, GraphGestures, ZoomControls],
   templateUrl: 'canvas.html',
   styleUrl: 'canvas.css',
 })
@@ -41,7 +44,6 @@ export class Canvas {
   dy = 0;
   width = 0;
   height = 0;
-  drag?: Point;
   observer?: ResizeObserver;
   constructor(
     private zone: NgZone,
@@ -51,7 +53,7 @@ export class Canvas {
     if (this.stage && changes.diagram) {
       this.hovered = '';
       if (
-        changes.focus?.previousValue?.id !== this.focus.id ||
+        (changes.focus && changes.focus.previousValue?.id !== this.focus.id) ||
         changes.expanded ||
         !changes.diagram.previousValue
       )
@@ -107,41 +109,15 @@ export class Canvas {
   }
   scale(amount: number, x = this.width / 2, y = this.height / 2) {
     this.moved = true;
-    const z = Math.max(0.08, Math.min(2.25, this.zoom * amount));
+    const z = amount ? Math.max(Math.min(this.fit, 0.08), Math.min(3, this.zoom * amount)) : 1;
     this.dx = x - ((x - this.dx) * z) / this.zoom;
     this.dy = y - ((y - this.dy) * z) / this.zoom;
     this.zoom = z;
   }
-  wheel(e: WheelEvent) {
-    e.preventDefault();
-    const motion = wheelMotion(
-      e.deltaX,
-      e.deltaY,
-      e.deltaMode,
-      this.height,
-      e.shiftKey,
-      e.metaKey || e.ctrlKey,
-    );
-    if (!e.metaKey && !e.ctrlKey) {
-      this.moved = true;
-      this.dx -= motion.x;
-      this.dy -= motion.y;
-      return;
-    }
-    const bounds = this.stage.nativeElement.getBoundingClientRect();
-    this.scale(motion.scale, e.clientX - bounds.left, e.clientY - bounds.top);
-  }
-  start(e: PointerEvent) {
-    if (e.button !== 0 || (e.target as Element).closest('button,.floating')) return;
-    this.drag = { x: e.clientX - this.dx, y: e.clientY - this.dy };
-    this.stage.nativeElement.setPointerCapture(e.pointerId);
-  }
-  move(e: PointerEvent) {
-    if (this.drag) {
-      this.moved = true;
-      this.dx = e.clientX - this.drag.x;
-      this.dy = e.clientY - this.drag.y;
-    }
+  pan(x: number, y: number) {
+    this.moved = true;
+    this.dx += x;
+    this.dy += y;
   }
   navigate(e: MouseEvent) {
     this.moved = true;

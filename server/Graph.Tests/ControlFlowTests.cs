@@ -69,6 +69,45 @@ public class ControlFlowTests
         Assert.Empty(flow.Warnings);
     }
 
+    [Theory]
+    [InlineData("Passport", "Permit", "Issue")]
+    [InlineData("Ticket", "Seat", "Reserve")]
+    public void DescriptionsUseSourceIdentifiersAndPreserveNestedDecisions(string entity, string field, string action)
+    {
+        var flow = Method($$"""
+            class {{entity}} {
+                public bool Active;
+                public {{entity}} {{field}};
+                void {{action}}() {}
+                void Run({{entity}} item) {
+                    var record = new {{entity}} { Active = false };
+                    if (item.{{field}} is not null) {
+                        if (!item.Active) throw new Exception();
+                        record.{{field}} = new {{entity}}();
+                        {{action}}();
+                    }
+                }
+            }
+            """);
+        var first = First(flow);
+        Assert.Equal($"Prepare {entity.ToLowerInvariant()} · active = false", first.Hint?.Title);
+        var decision = Follow(flow, first);
+        Assert.Equal($"{field} provided?", decision.Hint?.Title);
+        var inner = Follow(flow, decision, "Yes");
+        Assert.Equal("throw", Follow(flow, inner, "Yes").Kind);
+        var set = Follow(flow, inner, "No");
+        Assert.Equal($"Assign {field.ToLowerInvariant()}", set.Hint?.Title);
+        Assert.Equal($"Call {action.ToLowerInvariant()}", Follow(flow, set).Hint?.Title);
+    }
+
+    [Fact]
+    public void ANameAloneOnlyDescribesACall()
+    {
+        var flow = Method("class A { void SaveChanges() {} void Run() { SaveChanges(); } }");
+        Assert.Equal("invoke", First(flow).Hint?.Role);
+        Assert.Equal("action", First(flow).Kind);
+    }
+
     [Fact]
     public void KeepsSeparateCallsOnOneLineAndPrunesCodeAfterAnEarlyReturn()
     {

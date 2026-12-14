@@ -1,12 +1,10 @@
 <div
   class="stage"
   #stage
-  (pointerdown)="start($event)"
-  (pointermove)="move($event)"
-  (pointerup)="drag = undefined"
-  (lostpointercapture)="drag = undefined"
-  (wheel)="wheel($event)"
-  [class.dragging]="drag"
+  graphGestures
+  aria-label="Graph diagram"
+  (magnify)="scale($event.amount, $event.x, $event.y)"
+  (pan)="pan($event.x, $event.y)"
   [style.background-position]="dx + 'px ' + dy + 'px'"
 >
   <div
@@ -169,13 +167,7 @@
       </div>
     }
   </div>
-  <div class="zoom floating">
-    <button title="Zoom out" (click)="scale(0.85)"><lucide-icon name="minus" [size]="17" /></button>
-    <button class="pct" title="Actual size" (click)="scale(1 / zoom)">{{ percent }}%</button>
-    <button title="Zoom in" (click)="scale(1 / 0.85)"><lucide-icon name="plus" [size]="17" /></button>
-    <i></i>
-    <button title="Fit to view" (click)="center(true)"><lucide-icon name="scan" [size]="17" /></button>
-  </div>
+  <graph-zoom [percent]="percent" (change)="scale($event)" (fit)="center(true)" />
   @if (diagram.hidden || expanded || (diagram.lanes && diagram.cards.length > 1)) {
     <button class="expand floating" (click)="expand.emit()">
       <lucide-icon [name]="expanded ? 'list-collapse' : 'unfold-vertical'" [size]="14" />{{

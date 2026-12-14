@@ -14,6 +14,14 @@ The [flow model](../../server/Graph.Domain/ControlFlow.cs) is local to a selecte
 
 Snapshot revision 15 records source offsets for calls and dispatch sites so distinct statements on the same line can link to their own targets. Legacy edges with no offsets remain available on the call graph. The flow reader warns instead of guessing when precise links are unavailable.
 
+## Business flow
+
+[Business flow](../../client/src/features/business-flow/business-model.ts) projects the selected control flow. Each original step maps to a visible card. An expanded group restores the original successor IDs, labels and call sites. A terminal error can be folded into a guard only if it has a single incoming branch. A hidden exit still counts toward the operation total. The inspector shows which answer leads to it. Independent joins, loops, early returns and unknown boundaries stay explicit.
+
+[Source captions](../../server/Graph.Core/Analysis/StepDescription.cs) use syntax and names from the selected snapshot. A caption is a reading aid. Its phrasing is independent of how calls, writes, saves and exceptions are resolved. Tests belong to the method they invoke. A group must not inherit an assertion or pass result from a method link.
+
+Snapshot revision 16 adds source offsets to EF Core sites. Match each access or save to a unique step of the same method using its half-open source span. For older snapshots, use the line only if it identifies one step. Ambiguous sites remain available in database lineage without a step attribution.
+
 ## Database evidence
 
 The snapshot stores [mapping and access observations](../../server/Graph.Domain/DatabaseLineage.cs) by owning method, source line and entity identity. The identity combines the declaring assembly name with the qualified CLR type. Each entity must have one distinct explicit table name to enter the projection. Two types can map to the same physical table. Counts describe mapped entities, and each has its own evidence.

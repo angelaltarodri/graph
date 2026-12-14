@@ -30,6 +30,14 @@ The map describes static relationships. The order of cards does not indicate tim
 
 An installed package may be used through extension methods, configuration, generated code, reflection, or an indirect dependency. A missing usage edge alone is insufficient evidence to remove a package. Click **Live** or the project and method counts to see scan diagnostics. Zero warnings only applies to the constructs the analyzer visited.
 
+## Reading business flow
+
+**Business flow** summarizes one method at a time. The captions use identifiers and recognizable expressions. They can be incomplete when names are generic or the method delegates work. **Inferred handler** indicates a dispatch inferred from the request type. Open a call to read its own flow. The diagram cannot establish middleware behavior or the transaction outcome.
+
+- An amber **Validation** groups checks and their error exits. **Continue** leads to the next step if the checks allow it. Expand the group to inspect the direction of each check. A **Yes** can mean rejection.
+- **Data access** links a step to the current model. Inspect the table name, access kind and source. **Save call** locates a request to save changes.
+- The header counts visible cards and branching cards. **Total exits** includes folded exits. **Related tests** counts distinct test definitions that directly call this method. A test result describes a run of the test. The method link cannot tell you which branch it exercised.
+
 ## Reading control flow
 
 Arrows in **Control flow** show possible next steps within the selected method. A decision has labeled alternatives. Several incoming paths can share a continuation, marked **Join**. A purple dashed arrow returns to a loop. **Return**, **Throw** and **End** finish a local path. The branch count includes decisions, switches and loops. Exit counts describe terminal sites, even when several paths share an exit.

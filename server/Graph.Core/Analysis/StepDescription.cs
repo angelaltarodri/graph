@@ -1,0 +1,133 @@
+using Graph.Domain;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using System.Text.RegularExpressions;
+
+namespace Graph.Core.Analysis;
+
+// Read syntax before compacting source. Names suggest captions, never database
+// evidence, failure behavior or guarantees about a runtime invocation.
+internal static class StepDescription
+{
+    static string Words(string name) => Regex.Replace(name.Trim('_').Replace('_', ' '),
+        @"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ").ToLowerInvariant();
+
+    static string Name(ExpressionSyntax? expr) => expr switch
+    {
+        SimpleNameSyntax n => n.Identifier.ValueText,
+        MemberAccessExpressionSyntax m => m.Name.Identifier.ValueText,
+        QualifiedNameSyntax q => q.Right.Identifier.ValueText,
+        InvocationExpressionSyntax call => Name(call.Expression),
+        AwaitExpressionSyntax a => Name(a.Expression),
+        ParenthesizedExpressionSyntax p => Name(p.Expression),
+        _ => ""
+    };
+
+    // Keep type checks explicit when a comparison refers to pattern variables.
+    static string? Comparison(ExpressionSyntax expr)
+    {
+        var inputs = new Dictionary<string, string>();
+        var terms = new List<string>();
+        bool Collect(ExpressionSyntax value)
+        {
+            if (value is BinaryExpressionSyntax andAlso && andAlso.IsKind(SyntaxKind.LogicalAndExpression))
+                return Collect(andAlso.Left) && Collect(andAlso.Right);
+            if (value is IsPatternExpressionSyntax { Pattern: DeclarationPatternSyntax { Designation: SingleVariableDesignationSyntax id } pattern } test
+                && Name(test.Expression) is { Length: > 0 } member)
+            {
+                inputs[id.Identifier.ValueText] = Words(member);
+                terms.Add(Words(member) + " is " + pattern.Type);
+                return true;
+            }
+            if (value is not BinaryExpressionSyntax cmp || cmp.Kind() is not (SyntaxKind.LessThanExpression
+                or SyntaxKind.GreaterThanExpression or SyntaxKind.LessThanOrEqualExpression or SyntaxKind.GreaterThanOrEqualExpression))
+                return false;
+            string? Part(ExpressionSyntax x) => x switch {
+                LiteralExpressionSyntax l when l.IsKind(SyntaxKind.NumericLiteralExpression) => l.ToString(),
+                IdentifierNameSyntax key when inputs.TryGetValue(key.Identifier.ValueText, out var name) => name,
+                IdentifierNameSyntax or MemberAccessExpressionSyntax => Words(Name(x)),
+                _ => null
+            };
+            if (Part(cmp.Left) is not { } left || Part(cmp.Right) is not { } right) return false;
+            terms.Add(left + " " + cmp.OperatorToken + " " + right);
+            return true;
+        }
+        return Collect(expr) ? string.Join(" and ", terms) : null;
+    }
+
+    static string? Condition(ExpressionSyntax expr) => expr switch
+    {
+        BinaryExpressionSyntax cmp when Comparison(cmp) is { } comparison => comparison,
+        BinaryExpressionSyntax b when b.Kind() is SyntaxKind.EqualsExpression or SyntaxKind.NotEqualsExpression &&
+            b.Right.IsKind(SyntaxKind.NullLiteralExpression) && Name(b.Left) is { Length: > 0 } operand =>
+            Words(operand) + (b.IsKind(SyntaxKind.EqualsExpression) ? " missing" : " provided"),
+        IsPatternExpressionSyntax test when Name(test.Expression) is { Length: > 0 } key &&
+            test.Pattern.ToString() is "null" or "not null" =>
+            Words(key) + (test.Pattern is UnaryPatternSyntax ? " provided" : " missing"),
+        PrefixUnaryExpressionSyntax pre when pre.IsKind(SyntaxKind.LogicalNotExpression)
+            && Condition(pre.Operand) is { } inner => "not (" + inner + ")",
+        BinaryExpressionSyntax binary when binary.Kind() is SyntaxKind.LogicalAndExpression or SyntaxKind.LogicalOrExpression
+            && Condition(binary.Left) is { } left && Condition(binary.Right) is { } right =>
+            left + (binary.IsKind(SyntaxKind.LogicalAndExpression) ? " and " : " or ") + right,
+        BinaryExpressionSyntax binary when binary.Kind() is SyntaxKind.EqualsExpression or SyntaxKind.NotEqualsExpression
+            && Name(binary.Left) is { Length: > 0 } lhs && Name(binary.Right) is { Length: > 0 } rhs =>
+            Words(lhs) + (binary.IsKind(SyntaxKind.EqualsExpression) ? " equals " : " differs from ") + Words(rhs),
+        InvocationExpressionSyntax { ArgumentList.Arguments.Count: 1, Expression: MemberAccessExpressionSyntax { Expression: PredefinedTypeSyntax type } } call
+            when type.Keyword.IsKind(SyntaxKind.StringKeyword) && Name(call) is "IsNullOrEmpty" or "IsNullOrWhiteSpace"
+            && Name(call.ArgumentList.Arguments[0].Expression) is { Length: > 0 } value =>
+            Words(value) + (Name(call) == "IsNullOrEmpty" ? " missing or empty" : " missing or blank"),
+        InvocationExpressionSyntax call when Name(call) is { Length: > 0 } predicate =>
+            Words(predicate) + (call.ArgumentList.Arguments.Count == 1 && Name(call.ArgumentList.Arguments[0].Expression) is { Length: > 0 } arg
+                ? " (" + Words(arg) + ")" : "(" + call.ArgumentList.Arguments.ToString() + ")"),
+        IdentifierNameSyntax or MemberAccessExpressionSyntax => Words(Name(expr)),
+        _ => null
+    };
+
+    static string Capitalize(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+
+    public static FlowHint? Describe(string kind, SyntaxNode? syntax)
+    {
+        if (kind == "decision" && syntax is ExpressionSyntax test && Condition(test) is { Length: > 0 and < 120 } question)
+            return new("condition", Words(Name(test)), Capitalize(question) + "?");
+        if (kind == "loop" && syntax is ExpressionSyntax collection && syntax.Parent is CommonForEachStatementSyntax
+            && Name(collection) is { Length: > 0 } items)
+            return new("iterate", Words(items), "More items in " + Words(items) + "?");
+        if (kind != "action") return null;
+
+        var (target, value) = syntax switch
+        {
+            VariableDeclaratorSyntax v => (v.Identifier.ValueText, v.Initializer?.Value),
+            AssignmentExpressionSyntax a when a.IsKind(SyntaxKind.SimpleAssignmentExpression) => (Name(a.Left), a.Right),
+            _ => ("", syntax as ExpressionSyntax)
+        };
+        var subject = Words(target);
+        if (value is AwaitExpressionSyntax awaited) value = awaited.Expression;
+        if (value is BaseObjectCreationExpressionSyntax creation)
+        {
+            var entity = creation is ObjectCreationExpressionSyntax obj ? Words(Name(obj.Type)) : subject;
+            if (entity.Length == 0) return null;
+            var title = subject.Length > 0 && syntax is AssignmentExpressionSyntax
+                ? "Assign " + subject : "Prepare " + entity;
+            var attributes = creation.Initializer?.Expressions.OfType<AssignmentExpressionSyntax>()
+                .Where(a => a.IsKind(SyntaxKind.SimpleAssignmentExpression) &&
+                    (a.Right is LiteralExpressionSyntax literal && literal.Token.Value is bool ||
+                     a.Right is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax qualifier }
+                        && char.IsUpper(qualifier.Identifier.ValueText.FirstOrDefault())))
+                .Select(a => Words(Name(a.Left)) + " = " + (a.Right is LiteralExpressionSyntax ? a.Right.ToString() : Name(a.Right)))
+                .Take(1).FirstOrDefault();
+            return new("create", entity, attributes == null ? title : title + " · " + attributes);
+        }
+        if (subject.Length > 0)
+            return new(syntax is VariableDeclaratorSyntax ? "prepare" : "assign", subject,
+                (syntax is VariableDeclaratorSyntax ? "Prepare " : "Set ") + subject);
+        if (value is not InvocationExpressionSyntax call || Name(call) is not { Length: > 0 } name) return null;
+        var receiver = call.Expression is MemberAccessExpressionSyntax member ? Words(Name(member.Expression)) : "";
+        var verb = Words(name.EndsWith("Async") ? name[..^5] : name);
+        if (receiver.Length > 0 && verb is "add" or "remove" or "update")
+            return new("invoke", receiver, Capitalize(verb) + (verb == "add" ? " to " : verb == "remove" ? " from " : " ") + receiver);
+        if (verb.StartsWith("validate ") || verb.StartsWith("ensure ") || verb.StartsWith("check ") || verb.StartsWith("stage "))
+            return new("invoke", receiver, Capitalize(verb));
+        return new("invoke", receiver, "Call " + verb);
+    }
+}

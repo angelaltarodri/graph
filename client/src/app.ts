@@ -477,7 +477,10 @@ export class App {
         document.querySelector('.endpoint.chosen')?.scrollIntoView({ block: 'nearest' }),
       );
     if (
-      (this.mode === 'calls' || this.mode === 'flow' || this.mode === 'lineage') &&
+      (this.mode === 'calls' ||
+        this.mode === 'flow' ||
+        this.mode === 'business' ||
+        this.mode === 'lineage') &&
       (v.kind === 'method' || v.kind === 'test')
     )
       this.callFocus = v;
@@ -510,14 +513,16 @@ export class App {
   setMode(mode: Mode) {
     if (this.showOld) this.focus = this.bestFocus();
     this.mode = mode;
-    this.entries = (mode === 'calls' || mode === 'flow' || mode === 'lineage') && !!this.controllers.length;
+    this.entries =
+      (mode === 'calls' || mode === 'flow' || mode === 'business' || mode === 'lineage') &&
+      !!this.controllers.length;
     this.selection = undefined;
     this.showOld = false;
     this.wide = false;
     this.focus =
       mode === 'dependencies'
         ? this.s?.nodes.find((n) => n.kind === 'project')
-        : mode === 'lineage' || mode === 'flow'
+        : mode === 'lineage' || mode === 'flow' || mode === 'business'
           ? this.focus?.kind === 'method'
             ? this.focus
             : this.bestFocus() || this.focus
@@ -532,15 +537,15 @@ export class App {
   }
   render() {
     const data = this.graphSource;
-    if (!data || !this.focus || this.mode === 'lineage' || this.mode === 'flow') {
+    if (!data || !this.focus || this.mode === 'lineage' || this.mode === 'flow' || this.mode === 'business') {
       this.diagram = undefined;
       return;
     }
     const links = edgesFor(data, this.mode, this.showTests);
     this.diagram = layout(data.nodes, links, this.focus, this.wide, innerWidth < 560);
   }
-  openFlow(v: Vertex, old = false) {
-    this.mode = 'flow';
+  openFlow(v: Vertex, old = false, business = false) {
+    this.mode = business ? 'business' : 'flow';
     this.go(v, old);
   }
   openLineage(v: Vertex, old = false) {
@@ -560,7 +565,7 @@ export class App {
     this.wide = false;
     if (v.kind === 'test') this.showTests = true;
     this.mode =
-      (this.mode === 'lineage' || this.mode === 'flow') && v.kind === 'method'
+      (this.mode === 'lineage' || this.mode === 'flow' || this.mode === 'business') && v.kind === 'method'
         ? this.mode
         : ['method', 'test'].includes(v.kind)
           ? 'calls'

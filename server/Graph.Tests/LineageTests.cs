@@ -81,6 +81,29 @@ public class LineageTests
     private readonly GraphAnalyzer analyzer = new();
 
     [Fact]
+    public void SiteOffsetsDisambiguateGuardsWritesAndRepeatedSavesOnOneLine()
+    {
+        input["Actions.cs"] = """
+            namespace App;
+            class Actions {
+                void Submit(Store db, bool approved) {
+                    if (approved) db.Receipts.Add(new Receipt()); db.SaveChanges(); db.SaveChanges();
+                }
+            }
+            """;
+        var graph = analyzer.Analyze(input);
+        var owner = graph.Nodes.Single(n => n.Name == "Submit").Id;
+        var data = DatabaseLineage.Resolve(graph.Store);
+        var flow = ControlFlowReader.Read(graph, input, owner);
+        FlowStep At(int? site) => Assert.Single(flow.Steps, s => site >= s.StartOffset && site < s.EndOffset);
+        var write = At(Assert.Single(data.Accesses).Site);
+        Assert.Equal("action", write.Kind);
+        Assert.Equal(write.Id, flow.Steps.Single(s => s.Kind == "decision").Branches.First().To);
+        Assert.Equal(2, data.Saves.Count);
+        Assert.NotEqual(At(data.Saves[0].Site).Id, At(data.Saves[1].Site).Id);
+    }
+
+    [Fact]
     public void SeparatesRelatedWritesQueriesForeignKeysAndSaveSites()
     {
         var graph = analyzer.Analyze(input);

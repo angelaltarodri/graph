@@ -189,26 +189,10 @@ small {
   box-shadow: 0 2px 7px #19304b0a;
   bottom: 20px;
 }
-.zoom {
-  left: 21px;
-  padding: 4px;
-}
-.zoom button {
-  width: 31px;
-  height: 30px;
-  justify-content: center;
-  border-radius: 5px;
-}
-.zoom i {
-  width: 1px;
-  height: 17px;
-  background: var(--border);
-  margin: 0 4px;
-}
-.zoom .pct {
-  width: 54px;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
+graph-zoom {
+  position: absolute;
+  bottom: 20px;
+  left: 16px;
 }
 .mini {
   right: 20px;
@@ -343,18 +327,12 @@ small {
   z-index: 1;
 }
 @media (max-width: 385px) {
-  .zoom {
-    left: 9px;
+  graph-zoom {
+    left: 8px;
   }
   .expand {
     right: 8px;
     gap: 4px;
     font-size: 11px;
-  }
-  .zoom button {
-    width: 26px;
-  }
-  .zoom .pct {
-    width: 41px;
   }
 }

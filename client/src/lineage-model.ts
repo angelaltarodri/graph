@@ -1,6 +1,6 @@
 import type { Edge, Vertex } from './model';
 
-export type Evidence = { owner: string; line: number };
+export type Evidence = { owner: string; line: number; site?: number | null };
 export interface Table extends Evidence {
   id: string;
   name: string;

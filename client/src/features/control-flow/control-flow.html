@@ -13,11 +13,22 @@
     <div>
       <div class="headline-flow">
         <span>{{ label(focus) }}</span>
+        <button
+          (click)="switchFlow.emit(!business)"
+          [title]="business ? 'Open control flow' : 'Open business flow'"
+        >
+          <lucide-icon [name]="business ? 'git-branch' : 'workflow'" [size]="14" />{{
+            business ? 'Control flow' : 'Business flow'
+          }}
+        </button>
         <button (click)="callGraph.emit(focus)" title="Open call graph">
           <lucide-icon name="waypoints" [size]="14" />Call graph
         </button>
       </div>
-      <div class="metadata">{{ focus.endpoint || focus.detail + '.' + focus.name }} · Static analysis</div>
+      <div class="metadata">
+        {{ focus.endpoint || focus.detail + '.' + focus.name }} ·
+        {{ business ? 'Inferred summary' : 'Static analysis' }}
+      </div>
     </div>
   </div>
   @if (data && diagram?.cards?.length) {
@@ -49,7 +60,7 @@
 @if (error) {
   <div class="blank">{{ error }}<button class="outline" (click)="load()">Retry</button></div>
 } @else if (!data || !diagram) {
-  <div class="blank"><lucide-icon name="refresh-cw" class="spin" />Reading control flow…</div>
+  <div class="blank"><lucide-icon name="refresh-cw" class="spin" />Reading flow…</div>
 } @else if (!selected) {
   <div class="blank">
     {{ data.warnings[0] || 'No control flow available.'
@@ -62,18 +73,24 @@
         <button title="Go to start" (click)="select(data.first!)">
           <lucide-icon name="focus" [size]="15" />Start
         </button>
-        <span>{{ data.steps.length }} steps</span>
+        <span>{{ data.steps.length }} {{ business ? 'cards' : 'steps' }}</span>
         <span>{{ decisions }} {{ decisions === 1 ? 'branch' : 'branches' }}</span>
-        <span>{{ exits }} {{ exits === 1 ? 'exit' : 'exits' }}</span>
+        <span>{{ exits }} {{ business ? 'total exits' : exits === 1 ? 'exit' : 'exits' }}</span>
+        @if (business) {
+          <button class="test-button" (click)="showTests()" title="Related tests">
+            <lucide-icon name="flask-conical" [size]="14" />{{ tests.length }}
+            {{ tests.length === 1 ? 'test' : 'tests' }}
+          </button>
+        }
         @if (data.warnings.length) {
           <b [title]="data.warnings.join(' · ')">Partial</b>
         }
       </div>
-      <div class="viewport" #viewport aria-label="Control flow diagram" tabindex="0">
+      <graph-viewport [name]="business ? 'Business flow diagram' : 'Control flow diagram'">
         <div class="paper" [style.width.px]="diagram.width" [style.height.px]="diagram.height">
           <svg [attr.width]="diagram.width" [attr.height]="diagram.height" aria-hidden="true">
             <defs>
-              @for (color of ['#94a9bf', '#098874', '#8262ba']; track color; let i = $index) {
+              @for (color of ['#94a9bf', '#098874', '#8262ba', '#c65b5f']; track color; let i = $index) {
                 <marker
                   [id]="'flow-tip' + i"
                   viewBox="0 0 10 10"
@@ -88,14 +105,26 @@
               }
             </defs>
             @for (wire of diagram.wires; track $index) {
+              <path class="crossing" [attr.d]="wire.path" />
               <path
-                [attr.d]="wire.path"
                 class="link-path"
-                [class.active]="wire.from === selected.id"
+                [attr.d]="wire.path"
+                [attr.data-from]="wire.from"
+                [attr.data-to]="wire.to"
+                [class.active]="active(wire)"
                 [class.repeat]="wire.back"
-                [attr.marker-end]="
-                  'url(#flow-tip' + (wire.from === selected.id ? 1 : wire.back ? 2 : 0) + ')'
-                "
+                [class.reject]="wire.failure"
+                [attr.marker-end]="'url(#flow-tip' + tip(wire) + ')'"
+              />
+            }
+            @if (hover) {
+              <path class="crossing" [attr.d]="hover.path" />
+              <path
+                class="trace"
+                [attr.d]="hover.path"
+                [class.reject]="hover.failure"
+                [class.repeat]="hover.back"
+                [attr.marker-end]="'url(#flow-tip' + tip(hover) + ')'"
               />
             }
           </svg>
@@ -104,11 +133,28 @@
               <button
                 class="fork"
                 [class.repeat]="wire.back"
-                [class.active]="wire.from === selected.id"
+                [class.active]="active(wire)"
+                [class.reject]="wire.failure"
+                [attr.data-from]="wire.from"
+                [attr.data-to]="wire.to"
+                [style.max-width.px]="wire.labelWidth"
+                (mouseenter)="hover = wire"
+                (mouseleave)="hover = undefined"
+                (focus)="hover = wire"
+                (blur)="hover = undefined"
                 [style.left.px]="wire.x"
                 [style.top.px]="wire.y"
-                [title]="wire.text + ' → ' + step(wire.to).label"
-                (click)="select(wire.to)"
+                [title]="
+                  'L' +
+                  step(wire.from).line +
+                  ' · ' +
+                  wire.text +
+                  ' → L' +
+                  step(wire.to).line +
+                  ' · ' +
+                  step(wire.to).label
+                "
+                (click)="hover = undefined; select(wire.to)"
               >
                 {{ wire.text }}
               </button>
@@ -124,6 +170,9 @@
               [attr.aria-pressed]="item.id === selected.id"
               [title]="item.label"
               [class.hit]="found.includes(item)"
+              (mouseenter)="hovered = item.id"
+              (mouseleave)="hovered = undefined"
+              [class.traced]="hover?.from === item.id || hover?.to === item.id"
               [style.left.px]="card.x"
               [style.top.px]="card.y"
               (click)="select(item.id, false)"
@@ -136,10 +185,19 @@
                 <small>L{{ item.line }}</small>
               </span>
               <strong>{{ item.label }}</strong>
+              @if (collapsed(item); as group) {
+                <span class="fold"
+                  ><lucide-icon name="layers" [size]="12" />{{ group.members.length }} steps
+                  @if (group.failures.length) {
+                    · {{ group.failures.length }}
+                    {{ group.failures.length === 1 ? 'error exit' : 'error exits' }}
+                  }
+                </span>
+              }
             </button>
           }
         </div>
-      </div>
+      </graph-viewport>
     </section>
     <section class="inspector" #inspector aria-label="Step details">
       <div class="inspector-head">
@@ -153,6 +211,48 @@
       <button class="source-link" (click)="source(selected.line)">
         <lucide-icon name="file-code-2" [size]="15" />View source · L{{ selected.line }}
       </button>
+      @if (block; as group) {
+        @if (group.members.length > 1) {
+          <button class="expand-group" (click)="toggle(group)" [attr.aria-expanded]="expanded.has(group.id)">
+            <lucide-icon [name]="expanded.has(group.id) ? 'list-collapse' : 'unfold-vertical'" [size]="15" />
+            {{ expanded.has(group.id) ? 'Collapse group' : 'Expand group' }} ·
+            {{ group.members.length }} steps
+          </button>
+          @if (!expanded.has(group.id)) {
+            <h3>Inside this group</h3>
+            @for (part of group.members; track part.id) {
+              @let branch = group.members[$index - 1];
+              <button
+                class="part"
+                [class.failure]="typeOf(part) === 'failure'"
+                [title]="part.label"
+                [class.matched]="matchedParts.has(part.id)"
+                (click)="toggle(group, part.id)"
+              >
+                <small>L{{ part.line }}</small
+                ><span>
+                  @if (typeOf(part) === 'failure' && branch) {
+                    {{ (branch.branches[0].to === part.id ? branch.branches[0] : branch.branches[1]).label }}
+                    → {{ types[part.kind] }}
+                  } @else {
+                    {{ part.hint?.title || part.label }}
+                  }
+                </span>
+              </button>
+            }
+          }
+        }
+        @if (group.effects.length) {
+          <h3>{{ expanded.has(group.id) ? 'Group data access' : 'Data access' }}</h3>
+          @for (site of group.effects; track $index) {
+            <button class="part site" (click)="source(site.line)">
+              <small>L{{ site.line }}</small
+              ><span>{{ effects[site.kind] }} {{ site.table }}</span>
+            </button>
+          }
+          <p class="limit">Possible effects. Saving changes does not prove a commit.</p>
+        }
+      }
       @if (selected.kind === 'exceptionCall') {
         <p>The linked static helper ends in an explicit throw. This exit is inferred from its body.</p>
       }
@@ -194,7 +294,24 @@
           }
         }
       }
-      @if (selected.source && selected.source !== selected.label) {
+      @if (business) {
+        <details #testList class="test-list">
+          <summary>Related tests · {{ tests.length }}</summary>
+          <p class="limit">
+            Tests calling this method. A passing run does not establish coverage of this step.
+          </p>
+          @for (test of tests; track test.id) {
+            <button class="route" (click)="openSource.emit({ node: test, line: test.line })">
+              <span
+                >{{ statuses[testStatus.get(test.id) || 'pending'] }} · L{{ test.line
+                }}<lucide-icon name="file-code-2" [size]="14"
+              /></span>
+              <strong>{{ label(test) }}</strong>
+            </button>
+          }
+        </details>
+      }
+      @if (!business && selected.source && selected.source !== selected.label) {
         <h3>Source preview</h3>
         <code>{{ selected.source }}</code>
       }

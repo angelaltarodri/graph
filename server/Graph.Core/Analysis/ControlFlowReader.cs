@@ -95,7 +95,8 @@ public static class ControlFlowReader
             }
             var source = syntax == null ? "" : Compact(syntax, 420);
             var step = new FlowStep(id, kind, label, syntax == null ? method.End : Line(syntax),
-                syntax?.GetLocation().GetLineSpan().EndLinePosition.Line + 1 ?? method.End, source, [], calls);
+                syntax?.GetLocation().GetLineSpan().EndLinePosition.Line + 1 ?? method.End, source, [], calls,
+                StepDescription.Describe(kind, syntax), syntax?.SpanStart, syntax?.Span.End);
             steps.Add(step);
             if (next != null) Connect(id, "Next", next.Value);
             return id;

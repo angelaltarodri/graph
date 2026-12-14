@@ -23,4 +23,6 @@ Milestones 1 and 2 are implemented and validated locally. See [the portability s
 
 Milestone 3 provides [statement-level control flow](../user-guide.md#follow-control-flow), with [validation and limits](../experiments/EXP-006.md). The diagram exposes branch choices and call navigation. It does not yet propagate input values or combine multiple methods into a business narrative.
 
-Next, implement milestone 4. Group related technical steps under readable labels, link each group to its evidence and allow expansion of decisions and exits. Check the same projection against independent operations. Keep input-driven path selection in milestone 5.
+Milestone 4 provides [Business flow](../user-guide.md#read-a-business-flow). It summarizes a method and opens related calls individually. Captions are inferred from source. Expand checks, inspect exits and open evidence for local data access or tests. See the [diagram study](../experiments/EXP-007.md).
+
+Next, implement milestone 5. Keep supplied values separate from stored-state assumptions. Test explicit values, fallback branches and rejection paths against independent operations. Keep both outcomes when the evidence is insufficient to exclude one.

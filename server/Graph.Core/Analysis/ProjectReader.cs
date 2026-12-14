@@ -5,6 +5,7 @@ namespace Graph.Core.Analysis;
 internal record Project(string Id, string Name, List<string> Sources, List<string> References, bool ImplicitUsings, bool Web)
 {
     public HashSet<string> Linked { get; } = new(StringComparer.Ordinal);
+    public string[] Friends { get; init; } = [];
     public string[] Imports { get; init; } = [];
     public HashSet<string> Removed { get; } = new(StringComparer.OrdinalIgnoreCase);
 }
@@ -25,6 +26,8 @@ internal static class ProjectReader
                 ?? Path.GetFileNameWithoutExtension(path), [], [],
                 xml.Descendants("ImplicitUsings").FirstOrDefault()?.Value != "disable", web)
             {
+                Friends = xml.Descendants("InternalsVisibleTo").Where(e => !e.AncestorsAndSelf().Any(a => a.Attribute("Condition") != null))
+                    .Select(e => (string?)e.Attribute("Include")).OfType<string>().ToArray(),
                 Imports = xml.Descendants("Using").Select(e => (string?)e.Attribute("Include"))
                     .OfType<string>().Where(s => System.Text.RegularExpressions.Regex.IsMatch(s, @"^[a-zA-Z_][a-zA-Z_0-9.]*$")).ToArray()
             };

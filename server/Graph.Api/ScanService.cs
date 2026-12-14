@@ -11,7 +11,7 @@ namespace Graph.Api;
 public sealed class ScanService(Catalog catalog, RepositoryMonitor monitor, GraphAnalyzer analyzer)
 {
     private readonly object scanLock = new();
-    const string AnalyzerVersion = "7";
+    const string AnalyzerVersion = "8";
     // Keep the last inspected version for source navigation without repeated full decompressions.
     private (string Repo, Snapshot Data)? recent;
     public object View(Repo repo, string? rev)

@@ -25,6 +25,21 @@ public class ReferenceTests
         Assert.Empty(graph.Warnings);
     }
 
+    /// <summary>Resolves internal calls from an explicitly trusted test assembly</summary>
+    [Fact]
+    public void FriendAssembly()
+    {
+        var graph = new GraphAnalyzer().Analyze(new()
+        {
+            ["Specs/Specs.csproj"] = """<Project><ItemGroup><ProjectReference Include="../Lib/Lib.csproj" /></ItemGroup></Project>""",
+            ["Lib/Lib.csproj"] = """<Project><ItemGroup><InternalsVisibleTo Include="Specs" /></ItemGroup></Project>""",
+            ["Lib/Stock.cs"] = "internal static class Stock { internal static int Read() => 42; }",
+            ["Specs/ReadTests.cs"] = "class ReadTests { [Fact] void Check() => Stock.Read(); }"
+        });
+        Assert.Contains(graph.Links, e => e.Kind == "tests");
+        Assert.Empty(graph.Warnings);
+    }
+
     /// <summary>Excludes build ordering references from compiler dependencies</summary>
     [Fact]
     public void BuildOnlyReference()

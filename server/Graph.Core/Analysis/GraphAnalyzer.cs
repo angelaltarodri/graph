@@ -129,6 +129,11 @@ public sealed class GraphAnalyzer
             imports += string.Join("", project.Imports.Select(name => $"global using {name};"));
             trees.Add(CSharpSyntaxTree.ParseText(imports));
         }
+        foreach (var friend in project.Friends)
+        {
+            var literal = SymbolDisplay.FormatLiteral(friend, quote: true);
+            trees.Add(CSharpSyntaxTree.ParseText($"[assembly: System.Runtime.CompilerServices.InternalsVisibleTo({literal})]"));
+        }
         var assemblies = Runtime.Value.DistinctBy(r => Path.GetFileNameWithoutExtension(r.Display!))
             .ToDictionary(r => Path.GetFileNameWithoutExtension(r.Display!), StringComparer.OrdinalIgnoreCase);
         if (metadata != null) index.PackageOwners[project.Name] = metadata.References(project, graph, assemblies);

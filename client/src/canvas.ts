@@ -9,7 +9,7 @@ import {
   ChangeDetectorRef,
 } from '@angular/core';
 import { LucideAngularModule } from 'lucide-angular';
-import { Layout, Vertex, icons, Point, Note, Wire } from './model';
+import { Layout, Vertex, icons, Point, Note, Wire, context, label, wheelMotion, inferred } from './model';
 
 @Component({
   selector: 'graph-canvas',
@@ -25,12 +25,16 @@ export class Canvas {
   @Input() status = new Map<string, string>();
   @Input() diff = new Map<string, string>();
   @Input() expanded = false;
+  @Input() selected?: string;
   @Output() inspect = new EventEmitter<Vertex>();
   @Output() centerNode = new EventEmitter<Vertex>();
   @Output() expand = new EventEmitter<void>();
   @Output() evidence = new EventEmitter<Wire>();
   @ViewChild('stage') stage!: ElementRef<HTMLElement>;
   icons = icons;
+  inferred = inferred;
+  hovered = '';
+  private moved = false;
   zoom = 1;
   fit = 1;
   dx = 0;
@@ -44,12 +48,26 @@ export class Canvas {
     private cd: ChangeDetectorRef,
   ) {}
   ngOnChanges(changes: any) {
-    if (this.stage && changes.diagram) this.center();
+    if (this.stage && changes.diagram) {
+      this.hovered = '';
+      if (
+        changes.focus?.previousValue?.id !== this.focus.id ||
+        changes.expanded ||
+        !changes.diagram.previousValue
+      )
+        this.center();
+    }
   }
   ngAfterViewInit() {
     this.observer = new ResizeObserver(() =>
       this.zone.run(() => {
-        this.center();
+        if (!this.width || !this.moved) this.center();
+        else {
+          const box = this.stage.nativeElement;
+          this.dx += (box.clientWidth - this.width) / 2;
+          this.width = box.clientWidth;
+          this.height = box.clientHeight;
+        }
         this.cd.detectChanges();
       }),
     );
@@ -67,19 +85,28 @@ export class Canvas {
   get transform() {
     return 'translate(' + this.dx + 'px,' + this.dy + 'px) scale(' + this.zoom + ')';
   }
-  center() {
+  center(fitAll = false) {
+    this.moved = false;
     const box = this.stage.nativeElement;
     this.width = box.clientWidth;
     this.height = box.clientHeight;
     this.fit = Math.max(
-      0.12,
+      0.01,
       Math.min(1.1, (this.width - 54) / this.diagram.width, (this.height - 125) / this.diagram.height),
     );
-    this.zoom = this.fit;
-    this.dx = (this.width - this.zoom * this.diagram.width) / 2;
-    this.dy = (this.height - 38 - this.zoom * this.diagram.height) / 2;
+    const floor = this.expanded ? 0.86 : this.diagram.lanes ? 0.79 : 0.76;
+    this.zoom = fitAll ? this.fit : Math.max(floor, this.fit);
+    const focus = this.diagram.cards.find((c) => c.v.id === this.focus.id)!;
+    const mid = focus.x + (this.diagram.lanes ? 132 : 114);
+    const w = this.zoom * this.diagram.width;
+    this.dx =
+      w <= this.width || fitAll
+        ? (this.width - w) / 2
+        : Math.min(18, Math.max(this.width - w - 18, this.width / 2 - mid * this.zoom));
+    this.dy = Math.max(58, (this.height - 26 - this.zoom * this.diagram.height) / 2);
   }
   scale(amount: number, x = this.width / 2, y = this.height / 2) {
+    this.moved = true;
     const z = Math.max(0.08, Math.min(2.25, this.zoom * amount));
     this.dx = x - ((x - this.dx) * z) / this.zoom;
     this.dy = y - ((y - this.dy) * z) / this.zoom;
@@ -87,12 +114,22 @@ export class Canvas {
   }
   wheel(e: WheelEvent) {
     e.preventDefault();
-    const bounds = this.stage.nativeElement.getBoundingClientRect();
-    this.scale(
-      Math.exp(Math.max(-0.2, Math.min(0.2, -e.deltaY * 0.002))),
-      e.clientX - bounds.left,
-      e.clientY - bounds.top,
+    const motion = wheelMotion(
+      e.deltaX,
+      e.deltaY,
+      e.deltaMode,
+      this.height,
+      e.shiftKey,
+      e.metaKey || e.ctrlKey,
     );
+    if (!e.metaKey && !e.ctrlKey) {
+      this.moved = true;
+      this.dx -= motion.x;
+      this.dy -= motion.y;
+      return;
+    }
+    const bounds = this.stage.nativeElement.getBoundingClientRect();
+    this.scale(motion.scale, e.clientX - bounds.left, e.clientY - bounds.top);
   }
   start(e: PointerEvent) {
     if (e.button !== 0 || (e.target as Element).closest('button,.floating')) return;
@@ -101,19 +138,25 @@ export class Canvas {
   }
   move(e: PointerEvent) {
     if (this.drag) {
+      this.moved = true;
       this.dx = e.clientX - this.drag.x;
       this.dy = e.clientY - this.drag.y;
     }
   }
   navigate(e: MouseEvent) {
+    this.moved = true;
     const box = (e.currentTarget as Element).getBoundingClientRect();
     this.dx = this.width / 2 - ((e.clientX - box.left - 7) * this.zoom) / this.mapScale;
     this.dy = this.height / 2 - ((e.clientY - box.top - 7) * this.zoom) / this.mapScale;
   }
   name(v: Vertex) {
-    return this.notes.get(v.id)?.label || v.scenario || v.name;
+    return this.notes.get(v.id)?.label || label(v);
   }
   detail(v: Vertex) {
-    return ['test', 'method', 'type'].includes(v.kind) ? v.path.split('/').pop() : v.detail;
+    return context(v);
+  }
+  active(w: Wire) {
+    const key = this.hovered || this.selected;
+    return !!key && key !== this.focus.id && (key === w.edge.from || key === w.edge.to);
   }
 }

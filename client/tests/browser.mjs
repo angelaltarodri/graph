@@ -33,9 +33,52 @@ try {
   const click = (text) => page.getByText(text, { exact: true }).first().click();
   await page.locator('.central').waitFor();
   await shot('map');
+  const board = page.locator('.board');
+  const matrix = () =>
+    board.evaluate((el) => {
+      const m = new DOMMatrix(getComputedStyle(el).transform);
+      return { x: m.e, y: m.f, z: m.a };
+    });
+  const wheel = async (init) => {
+    const stage = page.locator('.stage'),
+      box = await stage.boundingBox();
+    await stage.dispatchEvent('wheel', {
+      ...init,
+      clientX: box.x + 260,
+      clientY: box.y + 200,
+      cancelable: true,
+    });
+    return matrix();
+  };
+  const start = await matrix();
+  const vertical = await wheel({ deltaY: 70 });
+  // Browser serialization rounds each CSS transform independently.
+  assert.equal(vertical.z, start.z);
+  assert.equal(vertical.x, start.x);
+  assert.ok(Math.abs(vertical.y - start.y + 70) < 0.01);
+  const horizontal = await wheel({ shiftKey: true, deltaY: 48 });
+  assert.equal(horizontal.z, start.z);
+  assert.equal(horizontal.y, vertical.y);
+  assert.ok(Math.abs(horizontal.x - start.x + 48) < 0.01);
+  const zoomed = await wheel({ ctrlKey: true, deltaY: -60 });
+  assert.ok(zoomed.z > horizontal.z);
+  assert.ok(Math.abs((260 - horizontal.x) / horizontal.z - (260 - zoomed.x) / zoomed.z) < 0.01);
+  assert.ok(Math.abs((200 - horizontal.y) / horizontal.z - (200 - zoomed.y) / zoomed.z) < 0.01);
+  const back = await wheel({ metaKey: true, deltaY: 60 });
+  assert.ok(Math.abs(back.z - horizontal.z) < 0.0001);
+  await page.getByTitle('Fit to view').click();
+  await click('Expand graph');
+  await page.getByText('Next level', { exact: false }).first().waitFor();
+  await click('Compact view');
   assert.ok(await page.locator('.card.test').count());
   await page.locator('.card.central .body').click();
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   await shot('detail');
+  await page.getByLabel('Filter connections').fill('BindSymbols');
+  await page.locator('.rel-item .lines button').first().click();
+  assert.match(await page.locator('.sourcecode .hl').innerText(), /BindSymbols/);
+  await page.keyboard.press('Escape');
+  await page.getByLabel('Filter connections').clear();
   await click('View source');
   await page.locator('.sourcecode .hl').waitFor();
   assert.match(await page.locator('.sourcecode .hl').innerText(), /Analyze/);

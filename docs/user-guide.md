@@ -11,12 +11,20 @@ Graph opens on its own C# analyzer. The three projects are the API, the analysis
 1. On **Map**, choose **Call graph**. Press **⌘ K** or **Ctrl K**, search for `Analyze`, and select `Analyze()` in GraphAnalyzer.
 2. Select the **calls** label between **Analyze** and **BindSymbols**. Open the indicated line. This is the call site inside the analyzer.
 3. Close the viewer with **Esc**. Select the **BindSymbols** card and choose **View source** to see the definition instead.
-4. Choose **Focus** to redraw the map around that method. The back arrow beside the file name returns to the previous focus. Drag the canvas to pan. Scroll or use the zoom controls. The crosshair on a card changes focus directly.
-5. Use **Expand graph** to show more branches. The compact map emphasizes a small neighborhood. The detail panel lists the recorded connections, including repeated calls from different lines.
+4. Choose **Focus** to redraw the map around that method. The back arrow beside the file name returns to the previous focus. Drag or scroll to pan. Hold **Shift** while scrolling to move horizontally. Hold **⌘** or **Ctrl** while scrolling to zoom around the pointer. A two-axis trackpad pans in both directions. Use **Fit to view** for an overview. The crosshair on a card changes focus directly.
+5. Use **Expand graph** to reveal more branches. Scroll down for additional rows. Choose **Compact view** to return. When the same method is called several times, its connection in the inspector includes a button for each line.
 
 ![Details for the central method](images/detail.png)
 
 For the physical layout, choose **Structure** or select a project, folder, file, or type in the explorer. For package usage, choose **Dependencies** and inspect Graph.Core. Search for `Microsoft.CodeAnalysis.CSharp` and select the package to see resolved uses.
+
+## Start with an API operation
+
+1. Open a backend with attributed controller actions. In **Entry points**, expand a controller and select an HTTP action. The search box accepts a route, a method name, a qualified symbol or a generated label. Use **Files** for the project tree.
+2. Read the desktop call graph from left to right. The dark card is the focus. The incoming column can contain callers and tests. The outgoing column shows selected targets. Counts such as **4 of 16** indicate how many distinct neighbors are currently visible. Compact mode on a phone uses a vertical layout.
+3. A purple **inferred** link identifies a possible request-to-handler route through MediatR. Click the label to see the evidence, then the source line. Check registrations separately. Multiple candidates are marked **possible**.
+4. Select the handler. Check its declaring class and method in the side panel. **Filter connections** narrows large lists by name, path or relationship. Choose a connection to follow it, or a line number to inspect the caller.
+5. When available, expand **Guard conditions**. Filter by a field, condition or action. Click a result to open the exact branch. Inspect the surrounding conditions to see which inputs reach it. A helper named `Throw` may have its own logic.
 
 ## Add projects and notes
 
@@ -40,7 +48,7 @@ Open **Analysis profile** at the bottom of the sidebar. The button shows the cur
 
 All profiles skip migration directories and EF model snapshots. The **Tests** switch on the map only changes what you see. Changing the profile can change the source fingerprint used to match test results. Use the same profile on both sides of a comparison.
 
-Click **Live** or the project and method counts to open **Local analysis**. Check the input size, analysis time, stored snapshot size, server memory at return, and any unresolved calls. Memory at return can differ from peak memory. The Tests and Compare lists show up to 100 rows at first. Use **Show more tests** or **Show more changes** to continue.
+Click **Live** or the project and method counts to open **Local analysis**. Check whether Graph used a saved snapshot, an incremental update or a full scan. New analyses show file reuse counts. Check the input size, analysis time, stored snapshot size, server memory at return and any unresolved calls. Memory at return can differ from peak memory. The Tests and Compare lists show up to 100 rows at first. Use **Show more tests** or **Show more changes** to continue.
 
 ## Check what a test verifies
 

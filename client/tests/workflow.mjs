@@ -32,6 +32,27 @@ try {
   write('Migrations/Skip.Designer.cs', 'class ExcludedMigration {}');
   write('Demo.csproj', '<Project Sdk="Microsoft.NET.Sdk"/>');
   write('A sample.cs', 'class Order { public int Previous() => 1; public int Amount() => 42; }');
+  write(
+    'Endpoints.cs',
+    `
+    using MediatR;
+    namespace MediatR {
+      public interface ISender { void Send(object message); }
+      public interface IRequestHandler<T> { void Handle(T value); }
+    }
+    class SubmitOrderCommand {}
+    [Route("api/[controller]")]
+    class OrdersController {
+      [HttpPost] public void Add(ISender bus) => bus.Send(new SubmitOrderCommand());
+    }
+    class SubmitOrderHandler : IRequestHandler<SubmitOrderCommand> {
+      public void Handle(SubmitOrderCommand order) {
+        if (order == null) throw new ArgumentException();
+        new Order().Amount();
+      }
+    }
+  `,
+  );
   git('add', '.');
   git('commit', '-qm', 'Base');
   git('switch', '-q', '-c', 'feature');
@@ -83,6 +104,18 @@ try {
   await click('Add and analyze');
   await text('Demo repo').waitFor();
   await page.locator('.card.central').waitFor();
+  await page.locator('.endpoint.chosen').click();
+  await page.locator('.link.inferred').click();
+  await page.getByText(/Inferred from the request type/).waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('.card .body').filter({ hasText: 'Submit order' }).click();
+  await page.locator('.guards summary').click();
+  await page.locator('.guards button').first().click();
+  assert.match(await page.locator('.sourcecode .hl').innerText(), /order == null/);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await click('Files');
+  await page.locator('.tree-row').first().waitFor();
   await tab(2);
   await page.getByLabel('Base version').waitFor();
   await page.getByLabel('Base version').selectOption({ label: 'Branch · main' });

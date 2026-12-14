@@ -18,6 +18,10 @@ import {
   changes,
   icons,
   kinds,
+  inferred,
+  label,
+  context,
+  words,
   statuses,
   history,
   status,
@@ -40,7 +44,9 @@ type Dialog =
   | 'shortcuts'
   | '';
 type Item = { v: Vertex; depth: number };
-type Relation = { v: Vertex; e: Edge; inbound: boolean };
+type Relation = { v: Vertex; e: Edge; inbound: boolean; lines: number[]; role: string };
+type Guard = { line: number; condition: string; action: string; field?: string };
+type Controller = { id: string; title: string; endpoints: Vertex[] };
 const q = encodeURIComponent;
 @Component({
   selector: 'graph-root',
@@ -86,6 +92,27 @@ export class App {
   changeNames = changes;
   history = history;
   relationships: Relation[] = [];
+  relationQuery = '';
+  guards: Guard[] = [];
+  guardQuery = '';
+  get filteredGuards() {
+    const key = this.guardQuery.trim().toLowerCase().replace(/\s/g, '');
+    return !key
+      ? this.guards
+      : this.guards.filter((g) =>
+          [g.field, g.action, g.condition].join('').toLowerCase().replace(/\s/g, '').includes(key),
+        );
+  }
+  relationGroups: { name: string; items: Relation[] }[] = [];
+  controllers: Controller[] = [];
+  entries = false;
+  openController = '';
+  activeEndpoint = '';
+  context = context;
+  inferred = inferred;
+  private byHandler = new Map<string, string>();
+  private callFocus?: Vertex;
+  private checking = false;
   showTests = true;
   wide = false;
   showOld = false;
@@ -171,11 +198,11 @@ export class App {
     return [...this.changes.values()].filter((s) => s === value).length;
   }
   title(v: Vertex) {
-    return this.notes.get(v.id)?.label || v.scenario || v.name;
+    return this.notes.get(v.id)?.label || label(v);
   }
   match(v: Vertex, str: string) {
     if (!str) return true;
-    return [v.path, v.name, v.detail, v.qualified, this.title(v)]
+    return [v.path, v.name, v.detail, v.qualified, v.endpoint, label(v), words(v.detail), this.title(v)]
       .join(' ')
       .toLowerCase()
       .includes(str.trim().toLowerCase());
@@ -191,15 +218,18 @@ export class App {
     } catch (e) {
       this.fail(e);
     }
-    this.timer = window.setInterval(() => this.sync(), 2500);
+    this.timer = window.setInterval(() => this.sync(), 400);
   }
   ngOnDestroy() {
     window.clearInterval(this.timer);
   }
   async sync() {
-    if (!this.repo || !this.s || this.busy || this.dialogs || document.hidden) return;
+    if (!this.repo || !this.s || this.busy || this.dialogs || document.hidden || this.checking) return;
+    this.checking = true;
+    const ticket = this.ticket;
     try {
       const stamp = await api<number>('pulse');
+      if (ticket !== this.ticket || this.dialogs) return;
       if (stamp !== this.pulse) {
         if (this.selection) {
           this.pendingRefresh = true;
@@ -210,6 +240,8 @@ export class App {
       } else this.state = '';
     } catch {
       this.state = 'Offline';
+    } finally {
+      this.checking = false;
     }
   }
   fail(e: unknown) {
@@ -245,6 +277,11 @@ export class App {
     this.testQuery = '';
     this.changeQuery = '';
     this.repo = r;
+    this.callFocus = undefined;
+    this.controllers = [];
+    this.entries = false;
+    this.openController = '';
+    this.activeEndpoint = '';
     this.rev = 'local';
     this.against = '';
     this.mode = 'calls';
@@ -310,10 +347,11 @@ export class App {
         if (!this.children.has(key)) this.children.set(key, []);
         this.children.get(key)!.push(n);
       }
+      this.indexEndpoints(s);
       this.focus = this.nodes.get(this.focus?.id || '') || this.bestFocus();
       if (this.focus) this.reveal(this.focus);
       this.showOld = false;
-      this.backStack = [];
+      this.backStack = quiet ? this.backStack.flatMap((v) => this.nodes.get(v.id) ?? []) : [];
       this.selection = undefined;
       this.populate();
       this.render();
@@ -333,19 +371,42 @@ export class App {
       if (ticket === this.ticket) this.busy = false;
     }
   }
+  indexEndpoints(s: Snapshot) {
+    const groups = new Map<string, Controller>();
+    for (const v of s.nodes) {
+      if (!v.endpoint) continue;
+      const id = v.parent || v.path;
+      if (!groups.has(id))
+        groups.set(id, { id, title: words(v.detail.replace(/Controller$/, '')), endpoints: [] });
+      groups.get(id)!.endpoints.push(v);
+    }
+    this.controllers = [...groups.values()].sort((a, b) => a.title.localeCompare(b.title));
+    this.byHandler.clear();
+    for (const e of s.links)
+      if (e.kind === 'dispatch' && this.nodes.get(e.from)?.endpoint && !this.byHandler.has(e.to))
+        this.byHandler.set(e.to, e.from);
+    if (!this.focus) this.entries = this.controllers.length > 0;
+    if (!groups.size) this.entries = false;
+  }
   bestFocus() {
     const s = this.s!;
+    if (this.callFocus && this.nodes.has(this.callFocus.id)) return this.nodes.get(this.callFocus.id);
     const preferred = s.nodes.find((v) => v.name === 'Analyze' && v.detail === 'GraphAnalyzer');
-    const score = new Map<string, number>();
-    for (const e of s.links) score.set(e.from, (score.get(e.from) || 0) + 1);
+    if (preferred) return preferred;
+    const endpoints = this.controllers.flatMap((c) => c.endpoints);
+    const connected = new Set(this.byHandler.values());
+    const entry = endpoints.find((v) => connected.has(v.id)) || endpoints[0];
+    if (entry) return entry;
+    const sources = new Set(s.links.filter((e) => e.kind === 'calls').map((e) => e.from));
     const first =
-      preferred ||
-      s.nodes
-        .filter((v) => v.kind === 'method')
-        .sort((a, b) => (score.get(b.id) || 0) - (score.get(a.id) || 0))[0];
+      s.nodes.find((v) => v.kind === 'method' && sources.has(v.id) && v.name !== v.detail) ||
+      s.nodes.find((v) => v.kind === 'method');
     if (first) return first;
     this.mode = 'structure';
     return s.nodes[0];
+  }
+  toggleController(id: string) {
+    this.openController = this.openController === id ? '' : id;
   }
   async reload() {
     this.pulse = await api<number>('pulse').catch(() => this.pulse);
@@ -416,6 +477,14 @@ export class App {
     this.tree = list;
   }
   reveal(v: Vertex) {
+    const endpoint = v.endpoint ? v : this.nodes.get(this.byHandler.get(v.id) || '');
+    this.activeEndpoint = endpoint?.id || '';
+    if (endpoint?.parent) this.openController = endpoint.parent;
+    if (endpoint && this.entries)
+      requestAnimationFrame(() =>
+        document.querySelector('.endpoint.chosen')?.scrollIntoView({ block: 'nearest' }),
+      );
+    if (this.mode === 'calls' && (v.kind === 'method' || v.kind === 'test')) this.callFocus = v;
     let key = v.parent;
     while (key) {
       this.expanded.add(key);
@@ -429,10 +498,12 @@ export class App {
   }
   collapse() {
     this.expanded.clear();
+    this.openController = '';
     this.populate();
   }
   selectTree(v: Vertex) {
     if (this.children.has(v.id) && !this.search) this.toggle(v.id);
+    if (!['method', 'test'].includes(v.kind)) this.entries = false;
     if (v.kind === 'test') this.showTests = true;
     this.go(v);
     if (this.search) {
@@ -443,6 +514,7 @@ export class App {
   setMode(mode: Mode) {
     if (this.showOld) this.focus = this.bestFocus();
     this.mode = mode;
+    this.entries = mode === 'calls' && !!this.controllers.length;
     this.selection = undefined;
     this.showOld = false;
     this.wide = false;
@@ -497,16 +569,68 @@ export class App {
     this.selectionVersion = version;
     this.alias = this.notes.get(v.id)?.label || '';
     this.annotation = this.notes.get(v.id)?.text || '';
-    const neighbors: Relation[] = [];
+    const neighbors = new Map<string, Relation>();
     const byId = new Map(version.nodes.map((n) => [n.id, n]));
     for (const e of version.links) {
       if (e.from !== v.id && e.to !== v.id) continue;
       const inbound = e.to === v.id;
       const n = byId.get(inbound ? e.from : e.to);
-      if (n) neighbors.push({ v: n, e, inbound });
+      if (!n) continue;
+      const key = JSON.stringify([n.id, e.kind, inbound]);
+      const role = inferred(e)
+        ? e.kind === 'candidate'
+          ? 'Possible dispatch'
+          : 'Inferred dispatch'
+        : e.kind === 'tests'
+          ? inbound
+            ? 'Tested by'
+            : 'Tests'
+          : e.kind === 'uses'
+            ? inbound
+              ? 'Called from'
+              : 'Uses package'
+            : e.kind === 'depends'
+              ? inbound
+                ? 'Used by'
+                : 'Depends on'
+              : inbound
+                ? 'Called by'
+                : 'Calls';
+      if (!neighbors.has(key)) neighbors.set(key, { v: n, e, inbound, role, lines: [] });
+      neighbors.get(key)!.lines.push(e.line);
     }
-    this.relationships = neighbors;
+    this.guards = [];
+    this.guardQuery = '';
+    if (v.kind === 'method' && this.repo) {
+      api<Guard[]>(this.repo.id + '/guards?snapshot=' + q(version.id) + '&id=' + q(v.id))
+        .then((rows) => {
+          if (this.selection === v && this.selectionVersion === version) this.guards = rows;
+        })
+        .catch(() => {
+          if (this.selection === v && this.selectionVersion === version)
+            this.notice('Guard conditions unavailable');
+        });
+    }
+    this.relationships = [...neighbors.values()];
+    this.relationQuery = '';
+    this.filterRelations();
+    document.querySelector('aside.detail')?.scrollTo(0, 0);
     if (innerWidth < 801) this.sidebar = false;
+  }
+  filterRelations() {
+    const groups = new Map<string, Relation[]>();
+    for (const r of this.relationships) {
+      if (
+        !this.match(r.v, this.relationQuery) &&
+        !r.role.toLowerCase().includes(this.relationQuery.toLowerCase())
+      )
+        continue;
+      if (!groups.has(r.role)) groups.set(r.role, []);
+      groups.get(r.role)!.push(r);
+    }
+    this.relationGroups = [...groups]
+      .map(([name, items]) => ({ name, items }))
+      .sort((a, b) => Number(inferred(b.items[0].e)) - Number(inferred(a.items[0].e)));
   }
   async save() {
     if (!this.selection || !this.repo) return;

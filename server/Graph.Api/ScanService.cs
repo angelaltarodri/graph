@@ -11,7 +11,10 @@ namespace Graph.Api;
 public sealed class ScanService(Catalog catalog, RepositoryMonitor monitor, GraphAnalyzer analyzer)
 {
     private readonly object scanLock = new();
-    const string AnalyzerVersion = "8";
+    const string AnalyzerVersion = "9";
+    private AnalysisSession session = new();
+    private string? workspaceKey;
+    private string? activeSnapshot;
     // Keep the last inspected version for source navigation without repeated full decompressions.
     private (string Repo, Snapshot Data)? recent;
     public object View(Repo repo, string? rev)
@@ -27,7 +30,7 @@ public sealed class ScanService(Catalog catalog, RepositoryMonitor monitor, Grap
             var analysisMs = 0.0;
             var s = saved ? Require(repo, rev![2..]) :
                 Index(repo, local ? SourceReader.Local(repo.Root, activeProfile) : SourceReader.AtCommit(repo.Root, rev!, activeProfile),
-                    activeProfile, out cached, out analysisMs);
+                    activeProfile, local, out cached, out analysisMs);
             recent = (repo.Id, s);
             if (local) ImportStampedReports(repo, s);
             var remote = SourceReader.GitHub(repo.Root);
@@ -57,6 +60,9 @@ public sealed class ScanService(Catalog catalog, RepositoryMonitor monitor, Grap
                 metrics = new
                 {
                     cached,
+                    scanKind = cached ? "cached" : local && session.ReusedFiles > 0 ? "incremental" : "full",
+                    reusedFiles = local && !cached ? session.ReusedFiles : 0,
+                    analyzedFiles = cached ? 0 : local ? session.AnalyzedFiles : s.Graph.Nodes.Count(n => n.Kind == "file"),
                     analysisMs,
                     storedBytes,
                     sourceBytes,
@@ -74,17 +80,33 @@ public sealed class ScanService(Catalog catalog, RepositoryMonitor monitor, Grap
         catch (ArgumentException) { return false; }
     }
 
-    Snapshot Index(Repo repo, SourceSet input, AnalysisProfile profile, out bool cached, out double analysisMs)
+    Snapshot Index(Repo repo, SourceSet input, AnalysisProfile profile, bool local, out bool cached, out double analysisMs)
     {
         var fingerprint = input.Fingerprint;
         var metadata = PackageMetadata.Discover(repo.Root, input.Files.Keys);
         var key = Hash.Of($"{AnalyzerVersion}|{profile.Key}|{metadata.Signature}|{fingerprint}|{input.Commit}|{input.Branch}");
         cached = true;
         analysisMs = 0;
-        if (catalog.Load(repo.Id, key) is Snapshot existing) return existing;
+        var scope = repo.Id + ":" + profile.Key;
+        if (local && scope != workspaceKey)
+        {
+            workspaceKey = scope;
+            activeSnapshot = null;
+            session = new();
+        }
+        if (catalog.Load(repo.Id, key) is Snapshot existing)
+        {
+            if (local && activeSnapshot != key)
+            {
+                session.Restore(existing.Files, existing.Graph, metadata.Signature);
+                activeSnapshot = key;
+            }
+            return existing;
+        }
         cached = false;
         var watch = Stopwatch.StartNew();
-        var graph = analyzer.Analyze(input.Files, metadata);
+        var graph = analyzer.Analyze(input.Files, metadata, local ? session : null);
+        if (local) activeSnapshot = key;
         analysisMs = Math.Round(watch.Elapsed.TotalMilliseconds, 1);
         var snapshot = new Snapshot(key, fingerprint, input.Commit, input.Branch, DateTimeOffset.UtcNow, graph, input.Files, profile);
         catalog.Save(repo.Id, snapshot);
@@ -120,11 +142,23 @@ public sealed class ScanService(Catalog catalog, RepositoryMonitor monitor, Grap
         }
     }
 
-    public object Source(Repo repo, string snapshot, string id)
+    private (Node Node, string Text) Declaration(Repo repo, string snapshot, string id)
     {
         var s = Require(repo, snapshot);
         var node = s.Graph.Nodes.FirstOrDefault(n => n.Id == id);
         if (node == null || !s.Files.TryGetValue(node.Path, out var text)) throw new ArgumentException("Source unavailable.");
+        return (node, text);
+    }
+
+    public List<Guard> Guards(Repo repo, string snapshot, string id)
+    {
+        var (node, text) = Declaration(repo, snapshot, id);
+        return GuardReader.Read(node, text);
+    }
+
+    public object Source(Repo repo, string snapshot, string id)
+    {
+        var (node, text) = Declaration(repo, snapshot, id);
         return new { text, node.Path, node.Line, node.End };
     }
 }

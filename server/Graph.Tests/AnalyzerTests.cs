@@ -19,7 +19,9 @@ public class AnalyzerTests
         var scan = graph.Nodes.Single(n => n.Name == "Index" && n.Detail == "ScanService");
         Assert.Contains(graph.Links, e => e.From == test.Id && e.To == analyze.Id && e.Kind == "tests");
         Assert.Contains(graph.Links, e => e.From == scan.Id && e.To == analyze.Id && e.Kind == "calls");
-        Assert.Equal(3, graph.Links.Count(e => e.From == analyze.Id));
+        var names = graph.Nodes.ToDictionary(n => n.Id, n => n.Name);
+        Assert.Equal(["ReadProjects", "BindSymbols", "ConnectCalls", "Remember"],
+            graph.Links.Where(e => e.From == analyze.Id).Select(e => names[e.To]));
         Assert.Contains(graph.Nodes, n => n.Kind == "package" && n.Name == "xunit");
         Assert.Contains(graph.Links, e => e.Kind == "uses" && e.To.StartsWith("pkg:Microsoft.CodeAnalysis.CSharp@"));
     }

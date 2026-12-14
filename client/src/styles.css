@@ -1123,3 +1123,260 @@ kbd {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+.view-tabs {
+  display: flex;
+  background: #f0f4f7;
+  gap: 3px;
+  border-radius: 9px;
+  padding: 3px;
+  margin-top: 12px;
+}
+.view-tabs button {
+  flex: 1;
+  justify-content: center;
+  gap: 6px;
+  font-weight: 540;
+  color: #5a6e81;
+  font-size: 12px;
+  padding: 7px;
+}
+.view-tabs .current {
+  background: white;
+  color: #086e61;
+  box-shadow: 0 1px 3px #2739491a;
+}
+.controller,
+.endpoint {
+  width: 100%;
+  text-align: left;
+  padding: 9px 7px;
+  gap: 6px;
+  font-size: 12.5px;
+  color: #44576a;
+  white-space: normal;
+}
+.controller span,
+.endpoint b {
+  overflow-wrap: anywhere;
+}
+.controller small {
+  margin-left: auto;
+  padding: 2px 5px;
+  font-size: 11px;
+  color: #667a8b;
+}
+.controller.open {
+  color: #173540;
+  font-weight: 625;
+}
+.endpoint {
+  padding-left: 17px;
+  gap: 7px;
+  line-height: 1.4;
+}
+.endpoint b {
+  font-weight: 510;
+}
+.endpoint.chosen {
+  color: #056b60;
+}
+.endpoint span {
+  font-size: 9px;
+  letter-spacing: 0.2px;
+  color: #266ec1;
+  background: #eaf3fe;
+  font-weight: 700;
+  flex: 0 0 43px;
+  text-align: center;
+  border-radius: 4px;
+  padding: 3px 1px;
+}
+.endpoint [data-verb='POST'] {
+  background: #dcf5e8;
+  color: #137155;
+}
+.endpoint [data-verb='DELETE'] {
+  background: #fce8eb;
+  color: #b63f53;
+}
+.endpoint [data-verb='PUT'],
+.endpoint [data-verb='PATCH'] {
+  background: #fcf0d9;
+  color: #9d5e0b;
+}
+.tree-row.match {
+  height: auto;
+  min-height: 48px;
+  white-space: normal;
+  text-align: left;
+  padding-block: 7px;
+}
+.match .tree-label {
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.match .tree-label small {
+  display: block;
+  font-size: 11px;
+  margin-top: 3px;
+  word-break: break-word;
+}
+.symbol,
+.route {
+  font-size: 12px;
+  line-height: 1.55;
+  color: #325777;
+  overflow-wrap: anywhere;
+  margin-top: 5px;
+}
+.route {
+  color: #086d61;
+  background: #ecf7f4;
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+.inferred.route {
+  background: #f6f2ff;
+  color: #6d49a0;
+}
+.group-header {
+  margin-top: 17px;
+  color: #465d70;
+  font-size: 12px;
+  font-weight: 630;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.group-header span {
+  border-radius: 8px;
+  background: #f0f4f7;
+  font-weight: 550;
+  padding: 1px 6px;
+  font-size: 11px;
+}
+.inferred .group-header {
+  color: #7245b0;
+}
+.rel-item {
+  border-bottom: 1px solid #edf1f4;
+  padding: 5px 0 8px;
+}
+.rel-item b {
+  line-height: 1.35;
+}
+.rel-item .relation {
+  padding: 5px 3px 4px;
+}
+.rel-item .relation small {
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.rel-item .relation lucide-icon {
+  color: #8093a3;
+}
+.lines {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-left: 2px;
+}
+.lines button {
+  padding: 2px 5px;
+  background: #eff4fa;
+  color: #3e648e;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+.lines button:hover {
+  color: white;
+  background: #2176a8;
+}
+.crumb span,
+.crumb button:not(.icon) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.crumb button:not(.icon) {
+  max-width: 55%;
+}
+.detail {
+  scrollbar-width: thin;
+}
+.guards {
+  border: 1px solid #dce5ef;
+  border-radius: 9px;
+  padding: 1px 10px;
+  margin: 17px 0;
+  background: #f8fafc;
+}
+.guards summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+  padding: 9px 0;
+  color: #3d546b;
+}
+.guards summary::-webkit-details-marker {
+  display: none;
+}
+.guards summary span {
+  color: #517598;
+}
+.guards summary lucide-icon:last-child {
+  margin-left: auto;
+}
+.guards[open] summary lucide-icon:last-child {
+  transform: rotate(180deg);
+}
+.guards p {
+  font-size: 12px;
+  margin: 0 0 9px;
+}
+.guards input {
+  padding: 7px 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+.guards button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  padding: 10px 4px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  width: 100%;
+  text-align: left;
+  gap: 5px;
+  align-items: start;
+  font-size: 12px;
+  line-height: 1.42;
+  border-top: 1px solid #e4ebf1;
+}
+.guards button code,
+.guards button small {
+  grid-column: 1/-1;
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  color: #445b72;
+}
+.guards button span {
+  color: #276497;
+  font-size: 11px;
+}
+.guards button small {
+  color: #6b7f93;
+}
+.controller.open {
+  position: sticky;
+  top: 0;
+  background: white;
+  z-index: 1;
+}

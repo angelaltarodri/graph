@@ -11,10 +11,19 @@
 >
   <div
     class="board"
+    [class.lanes]="diagram.lanes"
     [style.width.px]="diagram.width"
     [style.height.px]="diagram.height"
     [style.transform]="transform"
   >
+    @for (lane of diagram.lanes; track lane.x) {
+      <div class="lane-title" [style.left.px]="lane.x">
+        {{ lane.title }}
+        @if (lane.count) {
+          <span>{{ lane.count }}</span>
+        }
+      </div>
+    }
     <svg class="edges" [attr.width]="diagram.width" [attr.height]="diagram.height" aria-hidden="true">
       <defs>
         <marker
@@ -39,15 +48,36 @@
         >
           <path d="M1 1L9 5L1 9" fill="none" stroke="#25a377" stroke-width="1.6" />
         </marker>
+        <marker
+          id="dispatch"
+          viewBox="0 0 10 10"
+          refX="8.2"
+          refY="5"
+          markerWidth="6"
+          markerHeight="6"
+          orient="auto-start-reverse"
+        >
+          <path d="M1 1L9 5L1 9" fill="none" stroke="#8661c9" stroke-width="1.6" />
+        </marker>
       </defs>
       @for (w of diagram.wires; track $index) {
         <path
           [attr.d]="w.path"
           fill="none"
-          [attr.stroke]="w.edge.kind === 'tests' ? '#50b394' : '#9aabba'"
-          stroke-width="1.6"
-          [attr.stroke-dasharray]="w.edge.kind === 'tests' ? '5 5' : null"
-          [attr.marker-end]="w.edge.kind === 'tests' ? 'url(#tests)' : 'url(#arrow)'"
+          [attr.stroke]="
+            active(w)
+              ? '#0a8677'
+              : inferred(w.edge)
+                ? '#8661c9'
+                : w.edge.kind === 'tests'
+                  ? '#50b394'
+                  : '#9aabba'
+          "
+          [attr.stroke-width]="active(w) ? 2.6 : 1.5"
+          [attr.stroke-dasharray]="inferred(w.edge) ? '3 4' : w.edge.kind === 'tests' ? '5 5' : null"
+          [attr.marker-end]="
+            inferred(w.edge) ? 'url(#dispatch)' : w.edge.kind === 'tests' ? 'url(#tests)' : 'url(#arrow)'
+          "
         />
         <path
           [attr.d]="w.path"
@@ -60,9 +90,13 @@
       }
     </svg>
     @for (w of diagram.wires; track $index) {
-      @if (w.edge.kind === 'tests' || w.from.v.id === focus.id || w.to.v.id === focus.id) {
+      @if (
+        inferred(w.edge) || w.edge.kind === 'tests' || w.from.v.id === focus.id || w.to.v.id === focus.id
+      ) {
         <button
           class="link"
+          [class.inferred]="inferred(w.edge)"
+          [class.active]="active(w)"
           [class.test]="w.edge.kind === 'tests'"
           [style.left.px]="w.x"
           [style.top.px]="w.y"
@@ -70,15 +104,19 @@
           title="View connection evidence"
         >
           {{
-            w.edge.kind === 'tests'
-              ? 'tests'
-              : w.edge.kind === 'uses'
-                ? 'uses'
-                : w.edge.kind === 'depends'
-                  ? 'depends on'
-                  : w.edge.kind === 'contains'
-                    ? 'contains'
-                    : 'calls'
+            w.edge.kind === 'dispatch'
+              ? 'inferred'
+              : w.edge.kind === 'candidate'
+                ? 'possible'
+                : w.edge.kind === 'tests'
+                  ? 'tests'
+                  : w.edge.kind === 'uses'
+                    ? 'uses'
+                    : w.edge.kind === 'depends'
+                      ? 'depends on'
+                      : w.edge.kind === 'contains'
+                        ? 'contains'
+                        : 'calls'
           }}
         </button>
       }
@@ -88,11 +126,18 @@
       <div
         class="card"
         [class.central]="focus.id === v.id"
+        [class.selected]="selected === v.id"
+        (mouseenter)="hovered = v.id"
+        (mouseleave)="hovered = ''"
         [class]="'card ' + v.kind + ' ' + (diff.get(v.id) || '')"
         [style.left.px]="card.x"
         [style.top.px]="card.y"
       >
-        <button class="body" (click)="inspect.emit(v)" [title]="name(v) + ' · View details'">
+        <button
+          class="body"
+          (click)="inspect.emit(v)"
+          [title]="name(v) + ' · ' + (v.qualified || detail(v)) + ' · View details'"
+        >
           <span class="glyph" [class]="v.kind + ' glyph'">
             <lucide-icon [name]="icons[v.kind]" [size]="20" />
           </span>
@@ -129,12 +174,15 @@
     <button class="pct" title="Actual size" (click)="scale(1 / zoom)">{{ percent }}%</button>
     <button title="Zoom in" (click)="scale(1 / 0.85)"><lucide-icon name="plus" [size]="17" /></button>
     <i></i>
-    <button title="Fit to view" (click)="center()"><lucide-icon name="scan" [size]="17" /></button>
+    <button title="Fit to view" (click)="center(true)"><lucide-icon name="scan" [size]="17" /></button>
   </div>
-  @if (diagram.hidden || expanded) {
+  @if (diagram.hidden || expanded || (diagram.lanes && diagram.cards.length > 1)) {
     <button class="expand floating" (click)="expand.emit()">
       <lucide-icon [name]="expanded ? 'list-collapse' : 'unfold-vertical'" [size]="14" />{{
-        expanded ? 'Compact view' : 'Expand graph'
+        expanded
+          ? 'Compact
+    view'
+          : 'Expand graph'
       }}
     </button>
   }
@@ -157,8 +205,8 @@
         <rect
           [attr.x]="c.x"
           [attr.y]="c.y"
-          width="228"
-          height="84"
+          [attr.width]="diagram.lanes ? 264 : 228"
+          [attr.height]="diagram.lanes ? 94 : 84"
           rx="12"
           [attr.fill]="c.v.id === focus.id ? '#11a18a' : c.v.kind === 'test' ? '#8dd8bd' : '#c8d7e4'"
         />

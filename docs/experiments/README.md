@@ -4,6 +4,7 @@
 | --- | --- |
 | [EXP-001](EXP-001.md) | Can Graph explain and verify its own backend? |
 | [EXP-002](EXP-002.md) | Can a large .NET backend be scanned and navigated on a developer laptop? |
+| [EXP-003](EXP-003.md) | Can a small edit appear in under five seconds with identical results to a full analysis? |
 
 ## Protocol
 
@@ -32,4 +33,4 @@ The [workflow test](../../client/tests/workflow.mjs) exercises change detection 
 3. Start a timer and append an 82-byte declaration containing that class and one static method to an existing source file. Keep the page visible and allow the watcher and polling loop to refresh the view automatically.
 4. Stop after the new result is visible and two animation frames have elapsed. Confirm the response was a fresh scan, the fingerprint changed and two nodes appeared. Record analyzer time separately. Remove the temporary files and catalog.
 
-The follow-up recorded one observation per sample. The polling phase alone can contribute up to about 2.5 seconds under normal conditions. Git and report costs are absent from this setup. Never check in raw reports, snapshots, source excerpts from the private sample or screenshots of its UI.
+The original follow-up recorded one observation per sample with 2.5-second polling. The [incremental study](EXP-003.md) repeats the procedure with 400 ms polling and full graph comparisons. Git and report costs are absent from this setup. Never check in raw reports, snapshots, source excerpts from the private sample or screenshots of its UI.

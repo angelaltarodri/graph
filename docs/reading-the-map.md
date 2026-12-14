@@ -10,11 +10,19 @@ The dark card is the current focus. Read each arrow from its origin toward the a
 | --- | --- | --- |
 | contains | Project organization or a C# declaration | GraphAnalyzer declares Analyze |
 | calls | A direct method or constructor call resolved by Roslyn | Analyze calls BindSymbols |
+| inferred | One matching MediatR request handler found by static analysis | An endpoint sends a command to a candidate handler |
+| possible | Several matching handler implementations | Two registrations could handle the same request |
 | tests | A discovered test invokes a source method | MapsOwnCode invokes Analyze |
 | depends on | A project or package reference in project XML | Graph.Api references Graph.Core |
 | uses | A call resolved to an assembly of a directly referenced package | A syntax tree call resolves to Microsoft.CodeAnalysis.CSharp |
 
-Green dashed edges distinguish test calls. The map describes static relationships. The order of cards does not indicate timing, concurrency, frequency, or the path taken in a particular run. Multiple methods in a file can participate in unrelated workflows.
+Green dashed edges distinguish test calls. Purple dashed edges identify inferred dispatch. A matching handler can be unreachable at runtime. Controller routes come from HTTP attributes and may omit conventions, middleware or dynamic prefixes. Handler labels can be derived from request or class names. The inspector retains the exact code symbol.
+
+On desktop, the compact call graph shows up to three incoming and four outgoing neighbors. It favors request links, ordinary callers over tests, and names such as `Ensure` and `Validate` over constructors. This is a display heuristic. Expanding removes the neighbor limits and includes a second outgoing level. Connections to nodes already on the canvas can be omitted from the drawing. Open the inspector for repeated calls and cycles.
+
+**Guard conditions** lists local `if` branches that start with an explicit throw or a call to a member named `Throw`. It does not infer whether enclosing conditions hold, understand all validators or establish business rule coverage.
+
+The map describes static relationships. The order of cards does not indicate timing, concurrency, frequency, or the path taken in a particular run. Multiple methods in a file can participate in unrelated workflows.
 
 ![Project references and direct packages in Graph](images/packages.png)
 

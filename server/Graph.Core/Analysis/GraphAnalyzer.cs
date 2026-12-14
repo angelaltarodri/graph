@@ -12,12 +12,13 @@ public sealed class GraphAnalyzer
         .Where(p => !Path.GetFileName(p).StartsWith("Graph."))
         .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)).ToArray());
 
-    public CodeGraph Analyze(Dictionary<string, string> sources, PackageMetadata? metadata = null)
+    public CodeGraph Analyze(Dictionary<string, string> sources, PackageMetadata? metadata = null, AnalysisSession? session = null)
     {
         var graph = new CodeGraph([], [], []);
         var projects = ProjectReader.ReadProjects(sources, graph);
-        var index = BindSymbols(projects, sources, graph, metadata);
+        var index = BindSymbols(projects, sources, graph, metadata, session);
         ConnectCalls(index, graph);
+        session?.Remember(sources, graph, metadata?.Signature, index.Compilers);
         return graph;
     }
 
@@ -25,11 +26,21 @@ public sealed class GraphAnalyzer
     {
         public Dictionary<string, Dictionary<string, string>> PackageOwners { get; } = new();
         public Dictionary<string, string> Methods { get; } = new();
-        public List<(Node Node, SyntaxNode Body, SemanticModel Model)> Bodies { get; } = [];
+        public Dictionary<string, AnalysisSession.CompilationState> Compilers { get; } = [];
+        public List<FileCalls> Calls { get; } = [];
     }
 
-    private static Index BindSymbols(List<Project> projects, Dictionary<string, string> files, CodeGraph graph, PackageMetadata? metadata)
+    private sealed class FileCalls(string path)
     {
+        public string Path { get; } = path;
+        public List<(Node Node, SyntaxNode Body, SemanticModel Model)> Bodies { get; } = [];
+        public List<Link> Links { get; } = [];
+        public List<DispatchSite> Sites { get; } = [];
+    }
+
+    private static Index BindSymbols(List<Project> projects, Dictionary<string, string> files, CodeGraph graph, PackageMetadata? metadata, AnalysisSession? session)
+    {
+        var plan = session?.Plan(files, metadata?.Signature, projects);
         var index = new Index();
         var folders = new HashSet<string>();
         var typeIds = new HashSet<string>();
@@ -41,23 +52,45 @@ public sealed class GraphAnalyzer
         {
             var project = pending.FirstOrDefault(p => p.References.All(built.ContainsKey)) ?? pending[0];
             pending.Remove(project);
-            var compilation = Compile(project, files, built, graph, metadata, index);
+            var compilation = session?.Replace(project, plan, files, built, index.PackageOwners)
+                ?? Compile(project, files, built, graph, metadata, index);
+            index.Compilers[project.Id] = new(compilation, index.PackageOwners.GetValueOrDefault(project.Name) ?? []);
             built.Add(project.Id, compilation);
             foreach (var tree in compilation.SyntaxTrees.Where(t => t.FilePath != ""))
             {
                 var path = tree.FilePath;
-                var root = tree.GetRoot();
-                var model = compilation.GetSemanticModel(tree);
+
                 if (project.Linked.Contains(path))
                 {
-                    foreach (var method in root.DescendantNodes().OfType<BaseMethodDeclarationSyntax>())
-                        if (model.GetDeclaredSymbol(method) is IMethodSymbol linked)
+                    var linkedModel = compilation.GetSemanticModel(tree);
+                    foreach (var method in tree.GetRoot().DescendantNodes().OfType<BaseMethodDeclarationSyntax>())
+                        if (linkedModel.GetDeclaredSymbol(method) is IMethodSymbol linked)
                             aliases.Add((SymbolKey(linked), path, method.SpanStart));
                     continue;
                 }
                 foreach (var diagnostic in tree.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).Take(3))
                     graph.Warnings.Add(diagnostic.ToString());
                 var parent = ProjectReader.FileParent(project, path, graph, folders);
+                var calls = new FileCalls(path);
+                index.Calls.Add(calls);
+                if (plan != null && !plan.Edited.Contains(path))
+                {
+                    session!.ReusedFiles++;
+                    foreach (var node in plan.Nodes[path])
+                    {
+                        graph.Nodes.Add(node);
+                        if (node.Kind is not ("method" or "test")) continue;
+                        if (node.Id.StartsWith(project.Id + "#", StringComparison.Ordinal))
+                            index.Methods.Add(node.Id[(project.Id.Length + 1)..], node.Id);
+                        calls.Links.AddRange(plan.Links[node.Id]);
+                        calls.Sites.AddRange(plan.Sites[node.Id]);
+                    }
+                    if (plan.Unresolved.TryGetValue(path, out var lines)) graph.Unresolved[path] = lines;
+                    continue;
+                }
+                if (session != null) session.AnalyzedFiles++;
+                var root = tree.GetRoot();
+                var model = compilation.GetSemanticModel(tree);
                 graph.Nodes.Add(new(path, "file", Path.GetFileName(path), project.Name, parent,
                     path, 1, tree.GetText().Lines.Count, Hash.Of(files[path])));
                 foreach (var type in root.DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
@@ -82,15 +115,18 @@ public sealed class GraphAnalyzer
                         var node = At(method, methodId, scenario == null ? "method" : "test", label,
                             name, id, symbol.ContainingType.ToDisplayString() + "." + symbol.Name, scenario);
                         if (scenario != null) node = node with { Checks = TestDiscovery.Assertions(method) };
+                        if (method is MethodDeclarationSyntax declaration)
+                            node = node with { Endpoint = FrameworkEvidence.Endpoint(declaration, symbol.ContainingType),
+                                Handles = FrameworkEvidence.Handler(symbol) };
                         graph.Nodes.Add(node);
-                        index.Bodies.Add((node, method, model));
+                        calls.Bodies.Add((node, method, model));
                     }
                 }
                 var top = root.ChildNodes().OfType<GlobalStatementSyntax>().ToList();
                 if (top.Count == 0) continue;
                 var main = At(root, path + "#main", "method", "Main", "Program", path);
                 graph.Nodes.Add(main);
-                foreach (var statement in top) index.Bodies.Add((main, statement, model));
+                foreach (var statement in top) calls.Bodies.Add((main, statement, model));
             }
         }
         foreach (var alias in aliases)
@@ -144,8 +180,26 @@ public sealed class GraphAnalyzer
 
     private static void ConnectCalls(Index index, CodeGraph graph)
     {
-        int unresolved = 0;
-        foreach (var (node, body, model) in index.Bodies)
+        foreach (var file in index.Calls)
+        {
+            graph.Links.AddRange(file.Links);
+            graph.Dispatches.AddRange(file.Sites);
+            ResolveFile(index, graph, file);
+        }
+        var unresolved = graph.Unresolved.Sum(row => row.Value.Count);
+        if (unresolved > 0)
+        {
+            graph.Warnings.Insert(0, $"Unresolved calls · {unresolved}. Showing up to ten locations.");
+            graph.Warnings.AddRange(index.Calls.SelectMany(file =>
+                (graph.Unresolved.GetValueOrDefault(file.Path) ?? []).Select(line =>
+                    $"Unresolved call · {file.Path} · L{line}")).Take(10));
+        }
+        FrameworkEvidence.Connect(graph);
+    }
+
+    private static void ResolveFile(Index index, CodeGraph graph, FileCalls file)
+    {
+        foreach (var (node, body, model) in file.Bodies)
         {
             foreach (var call in body.DescendantNodes().Where(s => s is InvocationExpressionSyntax or BaseObjectCreationExpressionSyntax))
             {
@@ -153,11 +207,11 @@ public sealed class GraphAnalyzer
                 {
                     // Roslyn parses nameof(...) as invocation syntax, but it never calls the referenced member.
                     if (call is InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: "nameof" } } && model.GetOperation(call) is Microsoft.CodeAnalysis.Operations.INameOfOperation) continue;
-                    unresolved++;
-                    if (unresolved <= 10)
-                        graph.Warnings.Add($"Unresolved call · {node.Path} · L{call.GetLocation().GetLineSpan().StartLinePosition.Line + 1}");
+                    if (!graph.Unresolved.TryGetValue(node.Path, out var lines)) graph.Unresolved[node.Path] = lines = [];
+                    lines.Add(call.GetLocation().GetLineSpan().StartLinePosition.Line + 1);
                     continue;
                 }
+                FrameworkEvidence.ObserveSend(model, call, target, node, graph);
                 if (!index.Methods.TryGetValue(SymbolKey(target), out var to))
                 {
                     if (target.ContainingAssembly is { } assembly && index.PackageOwners.TryGetValue(model.Compilation.Assembly.Name, out var owners)
@@ -169,7 +223,6 @@ public sealed class GraphAnalyzer
                     call.GetLocation().GetLineSpan().StartLinePosition.Line + 1));
             }
         }
-        if (unresolved > 0) graph.Warnings.Insert(0, $"Unresolved calls · {unresolved}. Showing up to ten locations.");
     }
 
     private static string SymbolKey(IMethodSymbol symbol)

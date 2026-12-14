@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Serialization;
 
 namespace Graph.Core;
 
@@ -9,9 +10,17 @@ public static class Hash
 }
 
 public record Node(string Id, string Kind, string Name, string Detail, string? Parent, string Path,
-    int Line, int End, string Hash, string? Qualified = null, string? Scenario = null, string[]? Checks = null);
+    int Line, int End, string Hash, string? Qualified = null, string? Scenario = null, string[]? Checks = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Endpoint = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Handles = null);
 public record Link(string From, string To, string Kind, int Line);
-public record CodeGraph(List<Node> Nodes, List<Link> Links, List<string> Warnings);
+public record DispatchSite(string From, string Request, int Line);
+public record CodeGraph(List<Node> Nodes, List<Link> Links, List<string> Warnings)
+{
+    // Snapshot-only evidence lets a restarted server reuse per-file analysis.
+    public Dictionary<string, List<int>> Unresolved { get; init; } = [];
+    public List<DispatchSite> Dispatches { get; init; } = [];
+}
 public record Revision(string Value, string Label, string Kind);
 public record SourceSet(Dictionary<string, string> Files, string? Commit, string? Branch)
 {

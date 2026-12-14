@@ -150,20 +150,12 @@ try {
   for (let i = 0; i < 3; i++) {
     const [, searchMs] = await timing(async () => {
       await search.fill(term);
-      await page
-        .locator('.tree-row')
-        .filter({ hasText: term + '()' })
-        .first()
-        .waitFor();
+      await page.getByTitle(target.qualified+' · '+target.path,{exact:true}).first().waitFor();
       await paint();
     });
     const [, focusMs] = await timing(async () => {
-      await page
-        .locator('.tree-row')
-        .filter({ hasText: term + '()' })
-        .first()
-        .click();
-      await page.locator('.central strong').filter({ hasText: term }).waitFor();
+      await page.getByTitle(target.qualified+' · '+target.path,{exact:true}).first().click();
+      await page.waitForFunction(q=>document.querySelector('.central .body')?.title.includes(q),target.qualified);
       await paint();
     });
     result.searchMs.push(searchMs);

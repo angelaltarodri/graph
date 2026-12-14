@@ -61,6 +61,8 @@ app.MapPost("/api/{repo}/profile", (string repo, AnalysisProfile profile, Catalo
 });
 app.MapGet("/api/{repo}/source", (string repo, string snapshot, string id, ScanService scans, Catalog db) =>
     scans.Source(db.Find(repo), snapshot, id));
+app.MapGet("/api/{repo}/guards", (string repo, string snapshot, string id, ScanService scans, Catalog db) =>
+    scans.Guards(db.Find(repo), snapshot, id));
 app.MapPost("/api/{repo}/notes", (string repo, Note note, Catalog db) =>
 {
     db.Annotate(db.Find(repo).Id, note);

@@ -11,7 +11,9 @@
     </button>
   </div>
   <nav>
-    <button [class.active]="page === 'map'" (click)="navigate('map')"><lucide-icon name="workflow" />Map</button>
+    <button [class.active]="page === 'map'" (click)="navigate('map')">
+      <lucide-icon name="workflow" />Map
+    </button>
     <button [class.active]="page === 'tests'" (click)="navigate('tests')">
       <lucide-icon name="flask-conical" />Tests<span class="count">{{ tests.length }}</span>
     </button>
@@ -49,55 +51,105 @@
       <label class="search"
         ><lucide-icon name="search" [size]="16" /><input
           id="search"
-          placeholder="Search code"
+          [placeholder]="controllers.length ? 'Search code or endpoints' : 'Search code'"
           [(ngModel)]="search"
           (ngModelChange)="populate()"
         />
         @if (search) {
-          <button (click)="search = ''; populate()" title="Clear"><lucide-icon name="x" [size]="15" /></button>
+          <button (click)="search = ''; populate()" title="Clear">
+            <lucide-icon name="x" [size]="15" />
+          </button>
         } @else {
           <kbd>⌘ K</kbd>
         }
       </label>
+      @if (controllers.length && !search) {
+        <div class="view-tabs">
+          <button [class.current]="entries" [attr.aria-pressed]="entries" (click)="entries = true">
+            <lucide-icon name="waypoints" [size]="14" />Entry points
+          </button>
+          <button [class.current]="!entries" [attr.aria-pressed]="!entries" (click)="entries = false">
+            <lucide-icon name="folder" [size]="14" />Files
+          </button>
+        </div>
+      }
       <div class="eyebrow">
-        {{ search ? 'Results' : 'Explorer'
+        {{ search ? 'Results' : entries ? 'Controllers · ' + controllers.length : 'Explorer'
         }}<button class="icon" title="Collapse all" (click)="collapse()">
           <lucide-icon name="list-collapse" [size]="16" />
         </button>
       </div>
       <div class="tree">
-        @for (item of tree; track item.v.id) {
-          @let v = item.v;
-          <button
-            class="tree-row"
-            [style.padding-left.px]="8 + item.depth * 14"
-            [class.chosen]="focus?.id === v.id && !showOld"
-            (click)="selectTree(v)"
-            [title]="(v.qualified || v.name) + ' · ' + v.path"
-          >
-            @if (!search && children.has(v.id)) {
+        @if (entries && !search) {
+          @for (group of controllers; track group.id) {
+            <button
+              class="controller"
+              [class.open]="openController === group.id"
+              [attr.aria-expanded]="openController === group.id"
+              (click)="toggleController(group.id)"
+            >
               <lucide-icon
-                class="carrot"
-                [name]="expanded.has(v.id) ? 'chevron-down' : 'chevron-right'"
+                [name]="openController === group.id ? 'chevron-down' : 'chevron-right'"
                 [size]="14"
               />
-            } @else if (!search) {
-              <span class="indent"></span>
+              <span>{{ group.title }}</span
+              ><small>{{ group.endpoints.length }}</small>
+            </button>
+            @if (openController === group.id) {
+              @for (v of group.endpoints; track v.id) {
+                <button
+                  class="endpoint"
+                  [title]="v.endpoint"
+                  [class.chosen]="activeEndpoint === v.id"
+                  (click)="go(v)"
+                >
+                  <span [attr.data-verb]="v.endpoint?.split(' ')?.[0]">{{
+                    v.endpoint?.split(' ')?.[0]
+                  }}</span>
+                  <b>{{ title(v) }}</b>
+                </button>
+              }
             }
-            @if (v.kind === 'file') {
-              <b class="cs">C#</b>
-            } @else {
-              <lucide-icon [class]="v.kind" [name]="icons[v.kind]" [size]="16" />
-            }
-            <span class="tree-label"
-              >{{ v.kind === 'test' ? title(v) : v.name }}{{ v.kind === 'method' ? '()' : '' }}</span
+          }
+        } @else {
+          @for (item of tree; track item.v.id) {
+            @let v = item.v;
+            <button
+              class="tree-row"
+              [class.match]="search"
+              [style.padding-left.px]="8 + item.depth * 14"
+              [class.chosen]="focus?.id === v.id && !showOld"
+              (click)="selectTree(v)"
+              [title]="(v.qualified || v.name) + ' · ' + v.path"
             >
-            @if (v.kind === 'test') {
-              <i [class]="'state-dot ' + status.get(v.id)"></i>
-            }
-          </button>
-        } @empty {
-          <p class="muted pad">{{ search ? 'No matches' : busy ? 'Reading files…' : 'No C# files' }}</p>
+              @if (!search && children.has(v.id)) {
+                <lucide-icon
+                  class="carrot"
+                  [name]="expanded.has(v.id) ? 'chevron-down' : 'chevron-right'"
+                  [size]="14"
+                />
+              } @else if (!search) {
+                <span class="indent"></span>
+              }
+              @if (v.kind === 'file') {
+                <b class="cs">C#</b>
+              } @else {
+                <lucide-icon [class]="v.kind" [name]="icons[v.kind]" [size]="16" />
+              }
+              <span class="tree-label">
+                {{ v.kind === 'test' || search ? title(v) : v.name
+                }}{{ v.kind === 'method' && (!search || title(v) === v.name) ? '()' : '' }}
+                @if (search) {
+                  <small>{{ v.kind === 'method' ? context(v) : v.path || v.detail }}</small>
+                }
+              </span>
+              @if (v.kind === 'test') {
+                <i [class]="'state-dot ' + status.get(v.id)"></i>
+              }
+            </button>
+          } @empty {
+            <p class="muted pad">{{ search ? 'No matches' : busy ? 'Reading files…' : 'No C# files' }}</p>
+          }
         }
       </div>
       @if (s) {
@@ -107,7 +159,8 @@
         </button>
       }
       <button class="foot" title="Analysis details" (click)="dialog('info')">
-        <lucide-icon name="database" [size]="15" />{{ count('project') }} projects · {{ count('method') }} methods
+        <lucide-icon name="database" [size]="15" />{{ count('project') }} projects · {{ count('method') }}
+        methods
         <lucide-icon name="info" [size]="14" />
       </button>
     </aside>
@@ -143,7 +196,9 @@
             [name]="mode === 'calls' ? 'waypoints' : mode === 'structure' ? 'list-tree' : 'boxes'"
             [size]="17"
           />
-          <span>{{ mode === 'calls' ? 'Call graph' : mode === 'structure' ? 'Structure' : 'Dependencies' }}</span
+          <span>{{
+            mode === 'calls' ? 'Call graph' : mode === 'structure' ? 'Structure' : 'Dependencies'
+          }}</span
           ><lucide-icon name="chevron-down" [size]="14" />
           <select aria-label="Graph view" [ngModel]="mode" (ngModelChange)="setMode($event)">
             <option value="calls">Call graph</option>
@@ -173,7 +228,8 @@
     </div>
     @if (pendingRefresh && !dialogs) {
       <div class="banner">
-        Local changes detected. Finish editing your note, then refresh. <button (click)="reload()">Refresh</button>
+        Local changes detected. Finish editing your note, then refresh.
+        <button (click)="reload()">Refresh</button>
       </div>
     }
     @if (error && !dialogs) {
@@ -203,7 +259,7 @@
               <span class="muted">{{ focus.path.split('/').pop() || repo?.name }}</span>
               <lucide-icon name="chevron-right" [size]="13" />
               <button title="View details" (click)="inspect(focus)">
-                {{ title(focus) }}{{ focus.kind === 'method' ? '()' : '' }}
+                {{ title(focus) }}{{ focus.kind === 'method' && title(focus) === focus.name ? '()' : '' }}
               </button>
               @if (changes.size) {
                 <button class="tag" (click)="navigate('diff')">Changes</button>
@@ -216,6 +272,7 @@
               [status]="showOld ? baseStatus : status"
               [diff]="changes"
               [expanded]="wide"
+              [selected]="selection?.id"
               (inspect)="inspect($event)"
               (centerNode)="go($event, showOld)"
               (expand)="wide = !wide; render()"
@@ -267,7 +324,9 @@
                   <lucide-icon name="chevron-right" [size]="15" />
                 </button>
               } @empty {
-                <p class="pad">{{ tests.length ? 'No matches.' : 'No xUnit, NUnit, or MSTest tests found.' }}</p>
+                <p class="pad">
+                  {{ tests.length ? 'No matches.' : 'No xUnit, NUnit, or MSTest tests found.' }}
+                </p>
               }
             </div>
             @if (filteredTests.length > testLimit) {
@@ -328,11 +387,15 @@
                     ><lucide-icon name="chevron-right" [size]="15" />
                   </button>
                 } @empty {
-                  <p class="pad">{{ changes.size ? 'No matches.' : 'The analyzed elements are identical.' }}</p>
+                  <p class="pad">
+                    {{ changes.size ? 'No matches.' : 'The analyzed elements are identical.' }}
+                  </p>
                 }
               </div>
               @if (compared.length > changeLimit) {
-                <button class="outline gap" (click)="changeLimit = changeLimit + 100">Show more changes</button>
+                <button class="outline gap" (click)="changeLimit = changeLimit + 100">
+                  Show more changes
+                </button>
               }
             }
           </section>
@@ -349,6 +412,15 @@
             </button>
           </div>
           <h2>{{ title(v) }}</h2>
+          @if (v.kind === 'method') {
+            <div class="symbol">{{ v.detail }}.{{ v.name }}()</div>
+            @if (v.endpoint) {
+              <div class="route">{{ v.endpoint }}</div>
+            }
+            @if (v.handles) {
+              <div class="route inferred">Handles {{ v.handles.split('.').at(-1) }}</div>
+            }
+          }
           <p class="muted filepath">
             {{ v.path }}
             @if (v.line) {
@@ -399,34 +471,82 @@
               <p class="muted">No results linked yet.</p>
             }
           }
+          @if (guards.length) {
+            <details class="guards">
+              <summary>
+                <lucide-icon name="git-branch" [size]="15" />Guard conditions <span>{{ guards.length }}</span
+                ><lucide-icon name="chevron-down" [size]="14" />
+              </summary>
+              <p>
+                These branches throw or call a helper named Throw. Check the enclosing conditions in source.
+              </p>
+              @if (guards.length > 3) {
+                <input
+                  aria-label="Filter guard conditions"
+                  placeholder="Find a field or condition"
+                  [(ngModel)]="guardQuery"
+                />
+              }
+              @for (guard of filteredGuards; track $index) {
+                <button (click)="source(v, selectionVersion, guard.line)">
+                  <strong>{{ guard.field || guard.action }}</strong
+                  ><span>L{{ guard.line }}</span>
+                  <code>{{ guard.condition }}</code>
+                  @if (guard.field) {
+                    <small>{{ guard.action }}</small>
+                  }
+                </button>
+              } @empty {
+                <p>No matching conditions.</p>
+              }
+            </details>
+          }
           @if (relationships.length) {
             <h3>Connections · {{ relationships.length }}</h3>
-            @for (r of relationships; track $index) {
-              <button class="relation" (click)="go(r.v, selectionVersion === base)">
-                <lucide-icon [name]="r.inbound ? 'arrow-left' : 'arrow-right'" [size]="14" />
-                <span
-                  ><small
-                    >{{
-                      r.e.kind === 'tests'
-                        ? r.inbound
-                          ? 'Tested by'
-                          : 'Test'
-                        : r.e.kind === 'uses'
-                          ? r.inbound
-                            ? 'Called from'
-                            : 'Uses package'
-                          : r.e.kind === 'depends'
-                            ? r.inbound
-                              ? 'Used by'
-                              : 'Depends on'
-                            : r.inbound
-                              ? 'Called by'
-                              : 'Calls'
-                    }}
-                    · L{{ r.e.line }}</small
-                  >{{ title(r.v) }}</span
-                >
-              </button>
+            @if (relationships.length > 5) {
+              <label class="search relation-search"
+                ><lucide-icon name="search" [size]="15" />
+                <input
+                  aria-label="Filter connections"
+                  placeholder="Filter connections"
+                  [(ngModel)]="relationQuery"
+                  (ngModelChange)="filterRelations()"
+                />
+              </label>
+            }
+            @for (group of relationGroups; track group.name) {
+              <section class="rel-group" [class.inferred]="inferred(group.items[0].e)">
+                <div class="group-header">
+                  {{ group.name }}<span>{{ group.items.length }}</span>
+                </div>
+                @for (r of group.items; track $index) {
+                  <div class="rel-item">
+                    <button
+                      class="relation"
+                      (click)="go(r.v, selectionVersion === base)"
+                      [title]="r.v.qualified || r.v.path"
+                    >
+                      <span
+                        ><b>{{ title(r.v) }}</b
+                        ><small>{{ context(r.v) }}</small></span
+                      >
+                      <lucide-icon name="chevron-right" [size]="14" />
+                    </button>
+                    <div class="lines">
+                      @for (line of r.lines; track $index) {
+                        <button
+                          title="View call site"
+                          (click)="source(r.inbound ? r.v : v, selectionVersion, line)"
+                        >
+                          L{{ line }}
+                        </button>
+                      }
+                    </div>
+                  </div>
+                }
+              </section>
+            } @empty {
+              <p>No matching connections.</p>
             }
           }
           <h3>Note</h3>
@@ -465,7 +585,9 @@
               @for (w of catalog.spaces; track w.id) {
                 <option [value]="w.id">{{ w.name }}</option>
               }</select
-            ><button class="outline" (click)="dialog('space')"><lucide-icon name="plus" [size]="15" />New</button>
+            ><button class="outline" (click)="dialog('space')">
+              <lucide-icon name="plus" [size]="15" />New
+            </button>
           </div>
           <h3>Local repositories</h3>
           @for (r of repos; track r.id) {
@@ -493,7 +615,9 @@
             placeholder="For example, Purchasing"
             (keydown.enter)="create()"
           />
-          <button class="primary-btn gap" [disabled]="!draft.trim()" (click)="create()">Create workspace</button>
+          <button class="primary-btn gap" [disabled]="!draft.trim()" (click)="create()">
+            Create workspace
+          </button>
         }
         @case ('repo') {
           <h2>Add repository</h2>
@@ -552,15 +676,24 @@
             </p>
             <p>
               {{
-                wire.edge.kind === 'uses'
-                  ? 'A method call resolved to this directly referenced package using local NuGet metadata.'
-                  : wire.edge.kind === 'depends'
-                    ? 'The project declares this reference.'
-                    : wire.edge.kind === 'contains'
-                      ? 'Found in the project folder or declared in the source file.'
-                      : wire.edge.kind === 'tests'
-                        ? 'This test calls the method. Inspect the assertions to see what it verifies.'
-                        : 'Roslyn resolved a method call at this line.'
+                inferred(wire.edge)
+                  ? wire.edge.kind === 'candidate'
+                    ? 'Several handlers match this MediatR request.
+      Check registration to determine the runtime target.'
+                    : 'Inferred from the request type passed to
+      MediatR.Send and the matching IRequestHandler implementation. Runtime registration has not been
+      verified.'
+                  : wire.edge.kind === 'uses'
+                    ? 'A method call resolved to this directly referenced package
+      using local NuGet metadata.'
+                    : wire.edge.kind === 'depends'
+                      ? 'The project declares this reference.'
+                      : wire.edge.kind === 'contains'
+                        ? 'Found in the project folder or declared in the source file.'
+                        : wire.edge.kind === 'tests'
+                          ? 'This test calls the method. Inspect the assertions to see what it
+      verifies.'
+                          : 'Roslyn resolved a method call at this line.'
               }}
             </p>
             @if (wire.edge.kind === 'contains' && !wire.to.v.path) {
@@ -579,7 +712,9 @@
         }
         @case ('report') {
           <h2>Import TRX results</h2>
-          <p>Select the test report for {{ repo?.name }}. Graph matches individual cases to discovered methods.</p>
+          <p>
+            Select the test report for {{ repo?.name }}. Graph matches individual cases to discovered methods.
+          </p>
           <input type="file" accept=".trx" (change)="testFile = $any($event.target).files[0]" />
           <label class="confirm"
             ><input type="checkbox" [(ngModel)]="verified" />I confirm these tests ran against version
@@ -603,8 +738,8 @@
         @case ('profile') {
           <h2>Analysis profile</h2>
           <p>
-            Choose the source Graph reads from this repository. Applying a profile opens your working directory.
-            Saved snapshots keep their original scope.
+            Choose the source Graph reads from this repository. Applying a profile opens your working
+            directory. Saved snapshots keep their original scope.
           </p>
           <select aria-label="Analysis profile" [(ngModel)]="profileMode">
             <option value="application-tests">Application &amp; tests</option>
@@ -613,13 +748,19 @@
           </select>
           @if (profileMode === 'custom') {
             <label class="field" for="exclude">Exclude files or folders</label>
-            <textarea id="exclude" rows="4" [(ngModel)]="excludes" placeholder="tools&#10;src/Legacy"></textarea>
+            <textarea
+              id="exclude"
+              rows="4"
+              [(ngModel)]="excludes"
+              placeholder="tools&#10;src/Legacy"
+            ></textarea>
             <p>Use paths relative to the repository, one per line.</p>
           } @else if (profileMode === 'application') {
             <p>Skips conventional test folders, test projects and files ending in Tests.cs.</p>
           }
           <p>
-            All profiles skip migration folders and EF model snapshots. Existing saved copies remain available.
+            All profiles skip migration folders and EF model snapshots. Existing saved copies remain
+            available.
           </p>
           <button class="primary-btn" [disabled]="busy" (click)="saveProfile()">Apply and analyze</button>
         }
@@ -632,7 +773,16 @@
             {{ count('method') }} methods · {{ count('test') }} tests · {{ count('package') }} packages
           </p>
           @if (s) {
-            <h3>{{ profileNames[s.profile.mode] }} · {{ s.metrics.cached ? 'Saved snapshot' : 'New scan' }}</h3>
+            <h3>
+              {{ profileNames[s.profile.mode] }} ·
+              {{
+                s.metrics.cached
+                  ? 'Saved snapshot'
+                  : s.metrics.scanKind === 'incremental'
+                    ? 'Incremental update'
+                    : 'Full scan'
+              }}
+            </h3>
             <dl class="stats">
               <dt>C# input</dt>
               <dd>{{ s.metrics.sourceFiles }} files · {{ size(s.metrics.sourceBytes) }}</dd>
@@ -640,6 +790,12 @@
               <dd>{{ s.metrics.elapsedMs }} ms</dd>
               <dt>Roslyn analysis</dt>
               <dd>{{ s.metrics.cached ? 'Reused' : s.metrics.analysisMs + ' ms' }}</dd>
+              @if (!s.metrics.cached) {
+                <dt>Files analyzed</dt>
+                <dd>{{ s.metrics.analyzedFiles }}</dd>
+                <dt>Files reused</dt>
+                <dd>{{ s.metrics.reusedFiles }}</dd>
+              }
               <dt>Stored snapshot</dt>
               <dd>{{ size(s.metrics.storedBytes) }}</dd>
               <dt>Server memory at return</dt>
@@ -649,8 +805,8 @@
           }
           <h3>Scope</h3>
           <p>
-            Graph reads C# files and declared references without building your projects. Dynamic calls, generated
-            code, and build settings can leave connections unresolved.
+            Graph reads C# files and declared references without building your projects. Dynamic calls,
+            generated code, and build settings can leave connections unresolved.
           </p>
           @for (w of s?.warnings; track $index) {
             <div class="run">{{ w }}</div>
@@ -659,14 +815,22 @@
         @case ('shortcuts') {
           <h2>Reading the graph</h2>
           <p>
-            The dark node is in focus. Solid arrows show connections and dashed green arrows link tests to methods.
+            The dark node is in focus. Solid arrows show connections and dashed green arrows link tests to
+            methods.
           </p>
           <p>
-            Select a node to inspect its source and connections. Click an arrow label to see the source line behind
-            it.
+            Select a node to inspect its source and connections. Click an arrow label to see the source line
+            behind it.
           </p>
-          <p>Drag the canvas to pan, scroll to zoom, or press ⌘ K or Ctrl K to search.</p>
-          <p>The compact view limits visible branches. The details panel lists every detected call.</p>
+          <p>
+            Scroll to pan. Hold Shift to move horizontally or ⌘ / Ctrl to zoom at the pointer. Drag the canvas
+            to pan. Press ⌘ K or Ctrl K to search.
+          </p>
+          <p>
+            Read incoming connections on the left and outgoing connections on the right. Purple dashed lines
+            show inferred request dispatch. Expand to follow more branches. Click a line number in the
+            inspector to check the source.
+          </p>
         }
       }
       @if (error) {

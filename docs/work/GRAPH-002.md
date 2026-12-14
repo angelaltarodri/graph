@@ -9,8 +9,8 @@ Measure first scan, repeated reads, memory, search, navigation and branch compar
 
 ## Evidence and boundaries
 
-[Large backend study](../experiments/EXP-002.md). The study measures Graph. It does not execute the target application or its tests. Validation completed with a missed edit-to-refresh goal.
+[Large backend study](../experiments/EXP-002.md). The study measures Graph. It does not execute the target application or its tests. The initial experiment missed the edit-to-refresh goal. The [incremental study](../experiments/EXP-003.md) met it for isolated edits and compared each result to a full rebuild.
 
 ## Next step
 
-Prioritize incremental analysis. Repeat the isolated edit on a representative input, aim for a visible result in under five seconds and compare all node and relationship identities with a full rebuild.
+Measure a wider set of edits, including restored sessions and public signatures. Preserve comparability with clean scans.

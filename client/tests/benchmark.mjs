@@ -142,6 +142,8 @@ try {
     page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const [, loadMs] = await timing(async () => {
     await page.goto(url);
+    await page.locator('graph-architecture .origin').waitFor();
+    await page.getByLabel('Graph view').selectOption('calls');
     await page.locator('.card.central').waitFor();
     await paint();
   });

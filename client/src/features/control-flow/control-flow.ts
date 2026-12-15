@@ -214,8 +214,13 @@ export class ControlFlowView {
     const id = this.hovered ?? this.selected?.id;
     return w.from === id || w.to === id;
   }
+  readonly wireColors = ['#94a9bf', '#077b6b', '#8262ba', '#c65b5f', '#ae6f17', '#c4d0dd'];
   tip(w: Wire) {
-    return w.failure ? 3 : this.active(w) ? 1 : w.back ? 2 : 0;
+    const path = this.trial?.edge(w.from, w.to);
+    if (path === 'excluded') return 5;
+    if (path === 'open') return 4;
+    if (path === 'chosen') return 1;
+    return w.failure ? 3 : w.back ? 2 : this.active(w) && !path ? 1 : 0;
   }
   showTests() {
     if (this.trial && this.editing) {

@@ -8,6 +8,24 @@
 - A missing edge expresses a limit of the observations. Framework dispatch, runtime ordering and read/write guarantees require their own evidence. MediatR edges preserve the send line, distinguish a single candidate from competing matches, and never claim observed execution.
 - A note is a local overlay. It can change the label in the UI without changing the source or compiler identity.
 
+## System architecture
+
+Snapshot revision 18 records hosting observations with the owning project, type or method ID and a source line. [SystemArchitecture](../../server/Graph.Domain/SystemArchitecture.cs) resolves ownership through the containment tree. It projects each project once. Routes belong to their declaring project. Test counts describe discovered methods, including a single method for a parameterized test.
+
+Explicit test configuration takes precedence over executable output. Loose files and unresolved output settings remain unclassified. Explicit library output takes precedence over a web SDK. Web evidence plus at least one recognized route suggests a Web API. A Worker SDK suggests a worker host. An executable declaration, a supported static Main or top-level statements can suggest an executable. An ordinary SDK project without such evidence defaults to a library.
+
+The projection groups registrations by project and implementation identity. The key includes assembly and qualified type definition. Multiple registration sites for the same worker remain available. Declarations can live in another project. Unmatched declarations stay visible under their own project. A registration in a shared library stays there until a caller can be established. The diagram has no deployment, activation or process-count semantics.
+
+## Functional modules
+
+[FunctionalModules](../../server/Graph.Domain/FunctionalModules.cs) uses the selected project's HTTP handlers and uniquely resolved registered worker methods as entries. Only methods in this project and transitively referenced non-test projects participate in classification. Test callers are linked separately. The projection leaves the source graph intact.
+
+1. Prefer a named boundary on the entry itself. Look for a name after a feature, module or capability marker, or an application or domain layer. Prefer qualified namespaces to folders. Ignore common technical folders such as handlers and contracts.
+2. Otherwise examine dispatch targets, or direct method calls when there is no dispatch. One identified area can suggest ownership. Keep conflicting areas and competing handlers unassigned. A controller or literal route segment can supply a separate, weaker route group. Unnamed workers remain available for review.
+3. Walk calls and unique dispatch from assigned entries. Continue through named methods belonging to represented areas. Stop at unassigned, shared and unnamed targets. Visit each source method once and collect every cross-group call site by ordered pair. A dependency can exist in both directions. Test counts are distinct methods with direct test edges to mapped code.
+
+A module identifier folds the area name within this project view. Different responsibilities with the same name can merge. Wrappers, missing references, dynamic routing and interfaces can hide dependencies. Source conventions alone cannot establish runtime ownership, activation, coverage or business intent. See [the experiment](../experiments/EXP-011.md).
+
 ## Control flow
 
 The [flow model](../../server/Graph.Domain/ControlFlow.cs) is local to a selected method and snapshot. The first step and labeled successor IDs encode control flow. IDs are opaque and source line order can differ from traversal order. Several edges can share a target. Loops retain their return edges. Each step has a source range and may have calls to other graph nodes. Control flow navigates those calls separately. A supported callback has its own local step IDs and entry.
@@ -23,6 +41,8 @@ Snapshot revision 15 records source offsets for calls and dispatch sites so dist
 Snapshot revision 16 adds source offsets to EF Core sites. Match each access or save to a unique step of the same method using its half-open source span. For older snapshots, use the line only if it identifies one step. Ambiguous sites remain available in database lineage without a step attribution.
 
 Snapshot revision 17 records [framework hints and service bindings](../../server/Graph.Core/Analysis/AspNetCore/FrameworkCalls.cs). Hints are scoped by owner and call offset. A binding records the declaring registration, line, interface member and implementation member. The reader matches the bound overload and returns every observed candidate. It never chooses between multiple registrations. Missing binding evidence on older snapshots requires a new scan.
+
+Revision 19 adds [LINQ captions](../../server/Graph.Core/Analysis/LinqCalls.cs) for selected outer calls bound to `Enumerable`, `Queryable` and EF Core's asynchronous query extensions. These cover lookups, collection creation, predicates, aggregates, filtering, projection, grouping and sorting. Unresolved calls, unrelated methods and snapshots without these hints keep the generic descriptions. An immediate null check on a local declared by an implicit-default lookup can read as a failed search. This interpretation cannot distinguish a missing match from a matching null element. Captions supply no database or scenario evidence.
 
 The [operation view](../../client/src/features/business-flow/operation.ts) preserves root IDs and assigns separate display IDs to nested occurrences. A step retains its method, local ID, source offset and context. Only normal exits resume the caller. A supplied callback has its own terminal paths. Its execution and timing remain unknown. Evidence matching excludes the enclosing callback call from attribution of its body. Folding never crosses an ownership or callback boundary.
 

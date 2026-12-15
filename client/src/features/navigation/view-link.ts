@@ -29,6 +29,10 @@ export interface ViewState {
   hideTests?: boolean;
   search?: string;
   filter?: string;
+  unit?: string;
+  host?: string;
+  module?: string;
+  peer?: string;
   query?: string;
   relations?: string;
   guards?: string;
@@ -53,7 +57,16 @@ export interface ViewState {
   y?: number;
   scroll?: number;
 }
-const modes = ['business', 'flow', 'lineage', 'structure', 'calls', 'dependencies'];
+const modes = [
+  'architecture',
+  'modules',
+  'business',
+  'flow',
+  'lineage',
+  'structure',
+  'calls',
+  'dependencies',
+];
 const flags = [
   'collapsed',
   'guardList',
@@ -82,6 +95,10 @@ const fields = [
   'files',
   'search',
   'filter',
+  'unit',
+  'host',
+  'module',
+  'peer',
   'query',
   'relations',
   'guards',
@@ -157,6 +174,11 @@ export function locationKey(v: ViewState) {
     v.line,
     v.old,
     v.table,
+    v.unit,
+    v.host,
+    v.module,
+    v.peer,
+    v.mode === 'modules' ? v.access : undefined,
     v.level,
     !!v.scenario,
   ]);

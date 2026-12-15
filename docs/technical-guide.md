@@ -8,6 +8,8 @@
 | --- | --- | --- |
 | Angular client | [app.ts](../client/src/app.ts) | Repository state, navigation, comparison, notes, and source viewer |
 | Graph projection | [model.ts](../client/src/model.ts) and [canvas.ts](../client/src/canvas.ts) | Visible nodes, SVG paths, zoom, test states, and differences |
+| System architecture | [HostingReader.cs](../server/Graph.Core/Analysis/AspNetCore/HostingReader.cs), [SystemArchitecture.cs](../server/Graph.Domain/SystemArchitecture.cs) and [view](../client/src/features/architecture/architecture.ts) | Project roles, entry methods, worker declarations and registration sites |
+| Functional modules | [Grouping and links](../server/Graph.Domain/FunctionalModules.cs) and [module view](../client/src/features/architecture/modules.ts) | Inferred boundaries, entry evidence, directional dependencies and test callers |
 | Entry point navigation | [entry-points.ts](../client/src/features/navigation/entry-points.ts) | Route grouping, reverse handler lookup and initial focus |
 | Business flow | [Step descriptions](../server/Graph.Core/Analysis/StepDescription.cs) and [projection](../client/src/features/business-flow/business-model.ts) | Grouped paths, source references, method tests and local effects |
 | Diagram interaction | [Gestures](../client/src/features/viewport/gestures.ts) and [scrollable diagrams](../client/src/features/viewport/scroll-viewport.ts) | Wheel, keyboard, pinch, drag and zoom |
@@ -28,7 +30,7 @@
 
 Graph.Domain owns the graph and resolves database observations without Roslyn, ASP.NET Core or SQLite. Graph.Core translates C# syntax and symbols into those records. Graph.Infrastructure reads local inputs, watches directories and stores snapshots. The two adapters depend on the domain independently. [Architecture checks](../server/Graph.Tests/ArchitectureTests.cs) inspect assembly references, exercise evidence without a compiler and load a saved version without a checkout.
 
-Graph.Api wires the modules together. [OpenRepository](../server/Graph.Api/Features/Analysis/OpenRepository.cs) coordinates scans, cache reuse and [report import](../server/Graph.Api/Features/TestEvidence/ReportImporter.cs) behind the existing view route. Opening the working directory can still create a snapshot or import results. [SnapshotReader](../server/Graph.Api/Features/Navigation/SnapshotReader.cs) serves source, guards and lineage from an existing version without running a scan. The UI keeps the selected method when available and otherwise chooses a connected route, another route, a method or the project structure.
+Graph.Api wires the modules together. [OpenRepository](../server/Graph.Api/Features/Analysis/OpenRepository.cs) coordinates scans, cache reuse and [report import](../server/Graph.Api/Features/TestEvidence/ReportImporter.cs) behind the existing view route. Opening the working directory can still create a snapshot or import results. [SnapshotReader](../server/Graph.Api/Features/Navigation/SnapshotReader.cs) serves source, guards and lineage from an existing version without running a scan. The map opens in System architecture by default. For method views, the UI keeps the selected method when available and otherwise chooses a connected route, another route, a method or the project structure.
 
 ## Snapshot lifecycle
 
@@ -59,9 +61,17 @@ The same control-flow request returns optional syntax-derived captions and sourc
 
 Both flow views align parallel branches by parent, reserve distinct ports and horizontal intervals and route long paths outside the rows they span. Hover or focus highlights individual alternatives. See [EXP-007](experiments/EXP-007.md) for checks and limits.
 
+## System architecture
+
+[ProjectReader](../server/Graph.Core/Analysis/ProjectReader.cs) reads SDK, output and test settings from project XML without evaluating MSBuild. The source adapter recognizes ASP.NET Core web builders, static entry points, top-level statements and concrete implementations of the hosting contract. It checks framework symbols for generic `AddHostedService<T>` (including inferred types) and `AddSingleton<IHostedService, T>`. Open types, custom registration loops, indirect factory returns and missing reference metadata can leave a binding unresolved.
+
+Analyzer revision 18 stores these facts. The [snapshot view](../server/Graph.Api/Features/Analysis/SnapshotView.cs) returns the [architecture projection](architecture/graph-model.md#system-architecture) with node references. A saved snapshot without hosting facts has no architecture projection. A new working directory or Git analysis uses the new revision. See [EXP-010](experiments/EXP-010.md).
+
+The module diagram loads on demand via `GET /api/{repo}/modules?snapshot={id}&project={projectId}`. [SnapshotReader](../server/Graph.Api/Features/Navigation/SnapshotReader.cs) reads the selected immutable snapshot and projects [module evidence](architecture/graph-model.md#functional-modules). Browser links use compact project, module, connection and entry identifiers. An unavailable project or selection is reported. This projection needs hosting facts and introduces no new persisted fields. The separate LINQ caption change uses analyzer revision 19.
+
 ## Scenario Explorer
 
-[ScenarioReader](../server/Graph.Core/Analysis/ScenarioReader.cs) adds optional terms to the on-demand flow response. It reads the saved declaration, simple local aliases, null and type patterns, short-circuit expressions, selected string operations and direct assignments. It follows up to three levels of simple static expression-bodied helpers at matching call sites, retaining helper source locations. It limits expression work per decision. The persisted analyzer revision stays at 17 because the snapshot format and indexed observations are unchanged.
+[ScenarioReader](../server/Graph.Core/Analysis/ScenarioReader.cs) adds optional terms to the on-demand flow response. It reads the saved declaration, simple local aliases, null and type patterns, short-circuit expressions, selected string operations and direct assignments. It follows up to three levels of simple static expression-bodied helpers at matching call sites, retaining helper source locations. It limits expression work per decision. Scenario terms are derived on demand from saved source.
 
 The [operation projection](../client/src/features/business-flow/operation.ts) scopes each delegation separately. A direct positional argument from a parameter can bind to the receiving parameter. The client makes no assumption about arbitrary object mappings, indirect dispatch payloads or callback timing. [Scenario evaluation](../client/src/features/scenario/scenario.ts) compares decimal strings using scaled integers, keeps unsupported cases open and walks reachable steps with a visited set. A second pass considers direct object creation at the incoming edges of a null check. This is a local inference, without general heap or alias analysis.
 
@@ -101,7 +111,7 @@ node client/tests/browser.mjs
 node client/tests/workflow.mjs
 ```
 
-The first script expects the self-analysis and passing Graph reports. It verifies wheel gestures, source navigation and layout modes, then captures screenshots in the system temporary directory. The second creates a temporary Git fixture with two branches, starts another API on port 5197 with an isolated catalog, and checks endpoint navigation, handler inference, guard evidence, database lineage, comparison, source navigation, TRX import, change detection, notes, profile persistence and exclusions. It also checks live and snapshot links, opening a second tab, restoring a prior source line, switching levels and keeping the selected step after an unrelated edit. It removes its own temporary fixture on exit. See the [experiment protocol](experiments/README.md) for timings, sampling limits and the distinction between server and browser measurements.
+The first script expects the self-analysis and passing Graph reports. It verifies project role groups, module dependencies, test and entry-point links, selection after reload and Back, wheel gestures, source navigation and layout modes, then captures screenshots in the system temporary directory. The second creates a temporary Git fixture with two branches, starts another API on port 5197 with an isolated catalog, and checks worker registration links, endpoint navigation, handler inference, guard evidence, database lineage, comparison, source navigation, TRX import, change detection, notes, profile persistence and exclusions. It also checks live and snapshot links, opening a second tab, restoring a prior source line, switching levels and keeping the selected step after an unrelated edit. It removes its own temporary fixture on exit. See the [experiment protocol](experiments/README.md) for timings, sampling limits and the distinction between server and browser measurements.
 
 ## Extending the MVP
 

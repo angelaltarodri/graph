@@ -19,6 +19,8 @@ During reuse, the compiler replaces changed syntax trees and updates project ref
 
 The request matcher checks the declared MediatR send method and the static type of its first argument. It looks up the implementation of the corresponding handler interface. The map distinguishes one candidate from multiple candidates. It does not evaluate the container. The guard reader parses only the selected snapshot file on demand, matches the declaration by line and content hash and skips nested functions.
 
+Project hosting facts are rebuilt from the included project files. [Hosting facts](graph-model.md#system-architecture) from unchanged source files are reused by their owning node ID. Each snapshot view regroups registrations and declarations across projects. Removing a registration can move an unchanged worker declaration back to its library. [Hosting checks](../experiments/EXP-010.md) cover edits and restored sessions.
+
 Unchanged files also retain database observations keyed by method. The API resolves these observations against the complete set of mappings in the requested snapshot. A mapping edit can change which table appears for an unchanged query.
 
 See [incremental tests](../../server/Graph.Tests/IncrementalTests.cs), [the comparison study](../experiments/EXP-003.md) and [lineage validation](../experiments/EXP-004.md).

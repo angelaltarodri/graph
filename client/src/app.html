@@ -104,7 +104,7 @@
                 <button
                   class="endpoint"
                   [title]="v.endpoint"
-                  [class.chosen]="activeEndpoint === v.id"
+                  [class.chosen]="mode !== 'modules' && mode !== 'architecture' && activeEndpoint === v.id"
                   (click)="go(v)"
                 >
                   <span [attr.data-verb]="v.endpoint?.split(' ')?.[0]">{{
@@ -125,7 +125,7 @@
               class="tree-row"
               [class.match]="search"
               [style.padding-left.px]="8 + item.depth * 14"
-              [class.chosen]="focus?.id === v.id && !showOld"
+              [class.chosen]="mode !== 'modules' && mode !== 'architecture' && focus?.id === v.id && !showOld"
               (click)="selectTree(v)"
               [title]="(v.qualified || v.name) + ' · ' + v.path"
             >
@@ -208,43 +208,13 @@
       @if (page === 'map') {
         <i class="divider"></i>
         <label class="select mode">
-          <lucide-icon
-            [name]="
-              mode === 'business'
-                ? 'workflow'
-                : mode === 'flow'
-                  ? 'git-branch'
-                  : mode === 'lineage'
-                    ? 'database'
-                    : mode === 'calls'
-                      ? 'waypoints'
-                      : mode === 'structure'
-                        ? 'list-tree'
-                        : 'boxes'
-            "
-            [size]="17"
-          />
-          <span>{{
-            mode === 'business'
-              ? 'Business flow'
-              : mode === 'flow'
-                ? 'Control flow'
-                : mode === 'lineage'
-                  ? 'Database lineage'
-                  : mode === 'calls'
-                    ? 'Call graph'
-                    : mode === 'structure'
-                      ? 'Structure'
-                      : 'Dependencies'
-          }}</span
-          ><lucide-icon name="chevron-down" [size]="14" />
+          <lucide-icon [name]="views[mode].icon" [size]="17" />
+          <span>{{ views[mode].title }}</span>
+          <lucide-icon name="chevron-down" [size]="14" />
           <select aria-label="Graph view" [ngModel]="mode" (ngModelChange)="setMode($event)">
-            <option value="calls">Call graph</option>
-            <option value="business">Business flow</option>
-            <option value="flow">Control flow</option>
-            <option value="lineage">Database lineage</option>
-            <option value="structure">Structure</option>
-            <option value="dependencies">Dependencies</option>
+            @for (view of modes; track view) {
+              <option [value]="view">{{ views[view].title }}</option>
+            }
           </select>
         </label>
         <div class="spacer"></div>
@@ -267,7 +237,14 @@
             <lucide-icon name="database" [size]="15" /><span>Database lineage</span>
           </button>
         }
-        @if (mode !== 'dependencies' && mode !== 'lineage' && mode !== 'flow' && mode !== 'business') {
+        @if (
+          mode !== 'architecture' &&
+          mode !== 'modules' &&
+          mode !== 'dependencies' &&
+          mode !== 'lineage' &&
+          mode !== 'flow' &&
+          mode !== 'business'
+        ) {
           <button
             class="switch"
             role="switch"
@@ -306,7 +283,25 @@
             }
           </div>
         } @else if (page === 'map') {
-          @if ((mode === 'flow' || mode === 'business') && focus && graphSource && repo) {
+          @if (mode === 'architecture' && graphSource && repo) {
+            <graph-architecture
+              (openModules)="setMode('modules', $event)"
+              [snapshot]="graphSource"
+              [repository]="repo.name"
+              (openSource)="source($event.node, graphSource, $event.line)"
+              (openNode)="openComponent($event)"
+              (openFlow)="openFlow($event, showOld, true)"
+            />
+          } @else if (mode === 'modules' && graphSource && repo) {
+            <graph-modules
+              [repo]="repo.id"
+              [snapshot]="graphSource"
+              [project]="moduleProject"
+              (projects)="showProject($event)"
+              (openSource)="source($event.node, graphSource, $event.line)"
+              (openFlow)="openFlow($event, showOld, true)"
+            />
+          } @else if ((mode === 'flow' || mode === 'business') && focus && graphSource && repo) {
             <graph-control-flow
               [snapshot]="graphSource"
               [repo]="repo.id"
@@ -925,9 +920,17 @@
             Open on this Graph installation. Links include visible searches and filters. Private notes stay in
             the local catalog.
           </p>
-          @if(flow?.trial?.values?.size){
-            <label class="row"><input type="checkbox" [(ngModel)]="includeScenario" /> Include scenario values in links</label>
-            <p>{{includeScenario?'Anyone with the URL can read these values. Only share fictional inputs.':'The values stay in this browser. Other browsers will open the view without them.'}}</p>
+          @if (flow?.trial?.values?.size) {
+            <label class="row"
+              ><input type="checkbox" [(ngModel)]="includeScenario" /> Include scenario values in links</label
+            >
+            <p>
+              {{
+                includeScenario
+                  ? 'Anyone with the URL can read these values. Only share fictional inputs.'
+                  : 'The values stay in this browser. Other browsers will open the view without them.'
+              }}
+            </p>
           }
           @for (frozen of [false, true]; track frozen) {
             <div class="link-option">
@@ -963,7 +966,19 @@
             Scroll to pan. Hold Shift to move horizontally. Hold ⌘ or Ctrl and scroll to zoom at the pointer.
             Use +, − or 0 with the same modifier over the diagram.
           </p>
-          @if (mode === 'flow' || mode === 'business') {
+          @if (mode === 'architecture') {
+            <p>
+              Projects are grouped by source evidence. Choose a project to inspect its entry points and
+              registrations. Click Explore workers to see background services. A registration cannot confirm a
+              running process.
+            </p>
+          } @else if (mode === 'modules') {
+            <p>
+              Choose a module to see which areas call it and which areas it uses. Choose a neighbor to inspect
+              call sites. Expand an entry for grouping evidence or select its route to open Business flow.
+              Grouping is inferred from the snapshot.
+            </p>
+          } @else if (mode === 'flow' || mode === 'business') {
             @if (mode === 'business') {
               <p>
                 Business flow groups steps using names and local paths. Expand a group to inspect its checks

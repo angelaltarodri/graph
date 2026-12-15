@@ -1,6 +1,6 @@
 # Graph
 
-Explore a C# codebase, [read an operation as a business flow](docs/user-guide.md#read-a-business-flow), [try a scenario](docs/user-guide.md#explore-a-scenario), [follow decisions and exits](docs/user-guide.md#follow-control-flow), trace an API operation to its [EF Core tables](docs/user-guide.md#explore-database-lineage), follow a method back to its tests, and compare changes before committing. Graph runs on your machine. The initial workspace points at this checkout.
+[Map applications and background workers](docs/user-guide.md#explore-system-architecture) in a C# codebase, [explore functional modules](docs/user-guide.md#explore-functional-modules), [read an operation as a business flow](docs/user-guide.md#read-a-business-flow), [try a scenario](docs/user-guide.md#explore-a-scenario), [follow decisions and exits](docs/user-guide.md#follow-control-flow), trace an API operation to its [EF Core tables](docs/user-guide.md#explore-database-lineage), follow a method back to its tests, and compare changes before committing. Graph runs on your machine. The initial workspace points at this checkout.
 
 ![Graph inspecting the analyzer that built this map](docs/images/map.png)
 

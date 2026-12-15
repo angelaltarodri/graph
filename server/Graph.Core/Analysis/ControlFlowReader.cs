@@ -2,6 +2,7 @@ using Graph.Domain;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 
 namespace Graph.Core.Analysis;
 
@@ -91,7 +92,7 @@ public static class ControlFlowReader
             return text.Length > limit ? text[..limit] + "…" : text;
         }
 
-        static InvocationExpressionSyntax? OuterCall(SyntaxNode? syntax)
+        static InvocationExpressionSyntax? OuterCall(SyntaxNode? syntax, bool forCaption = false)
         {
             var value = syntax switch
             {
@@ -101,9 +102,66 @@ public static class ControlFlowReader
                 ExpressionSyntax expression => expression,
                 _ => null
             };
-            if (value is AwaitExpressionSyntax awaited) value = awaited.Expression;
-            return value as InvocationExpressionSyntax;
+            // Looking through a negation for a caption must not turn its
+            // operand into a primary call for delegation or scenario inputs.
+            if (!forCaption)
+                return (value is AwaitExpressionSyntax a ? a.Expression : value) as InvocationExpressionSyntax;
+            while (true)
+            {
+                switch (value)
+                {
+                    case AwaitExpressionSyntax awaited: value = awaited.Expression; break;
+                    case ParenthesizedExpressionSyntax parens: value = parens.Expression; break;
+                    case PrefixUnaryExpressionSyntax n when n.IsKind(SyntaxKind.LogicalNotExpression):
+                        value = n.Operand; break;
+                    default: return value as InvocationExpressionSyntax;
+                }
+            }
         }
+
+        FlowHint? Caption(string kind, SyntaxNode? syntax, InvocationExpressionSyntax? primary)
+        {
+            var call = primary ?? OuterCall(syntax, forCaption: true);
+            var hint = call == null ? null : hints[call.SpanStart].FirstOrDefault()?.Description;
+            if (hint != null && (primary != null || hint.Role is "query" or "lookup" or "condition" or "return"))
+            {
+                if (kind == "return" || kind == "action" && hint.Role != "http") return hint;
+                if (kind is "decision" or "loop" && hint.Role == "condition") return hint;
+            }
+            if (kind == "decision" && LookupCheck(syntax) is { } check) return check;
+            return StepDescription.Describe(kind, syntax);
+        }
+
+        // A null check only reads as a failed search directly after a lookup
+        // into that local. Unrelated parameters and explicit defaults stay generic.
+        FlowHint? LookupCheck(SyntaxNode? syntax)
+        {
+            if (syntax?.Parent is not IfStatementSyntax { Parent: BlockSyntax block } branch) return null;
+            var name = syntax switch
+            {
+                BinaryExpressionSyntax { Left: IdentifierNameSyntax id } b when b.IsKind(SyntaxKind.EqualsExpression)
+                    && b.Right.IsKind(SyntaxKind.NullLiteralExpression) => id.Identifier.ValueText,
+                IsPatternExpressionSyntax { Expression: IdentifierNameSyntax id, Pattern: ConstantPatternSyntax p }
+                    when p.Expression.IsKind(SyntaxKind.NullLiteralExpression) => id.Identifier.ValueText,
+                _ => null
+            };
+            if (name == null) return null;
+            var index = block.Statements.IndexOf(branch);
+            if (index < 1 || block.Statements[index - 1] is not LocalDeclarationStatementSyntax
+                { Declaration.Variables: [var variable] } || variable.Identifier.ValueText != name ||
+                OuterCall(variable, forCaption: true) is not { } call ||
+                hints[call.SpanStart].FirstOrDefault()?.Description is not { Role: "lookup" } lookup) return null;
+            return new("condition", lookup.Subject, StepDescription.Capitalize(lookup.Subject) + " not found?");
+        }
+
+        static string Source(SyntaxNode? syntax) => syntax switch
+        {
+            null => "",
+            { Parent: CommonForEachStatementSyntax loop } when loop.Expression == syntax =>
+                loop.SyntaxTree.GetText().ToString(TextSpan.FromBounds(loop.SpanStart, loop.CloseParenToken.Span.End)),
+            StatementSyntax and not (ReturnStatementSyntax or ThrowStatementSyntax) => Compact(syntax, 420),
+            _ => syntax.ToString()
+        };
 
         int Step(string kind, SyntaxNode? syntax, string label, int? next = null)
         {
@@ -129,11 +187,8 @@ public static class ControlFlowReader
                     }
                 }
             }
-            var source = syntax == null ? "" : Compact(syntax, 420);
-            var hint = StepDescription.Describe(kind, syntax);
-            if (primary != null && kind is "action" or "return" &&
-                hints[primary.SpanStart].FirstOrDefault()?.Description is { } bound &&
-                (bound.Role != "http" || kind == "return")) hint = bound;
+            var source = Source(syntax);
+            var hint = Caption(kind, syntax, primary);
             ControlFlow? callback = null;
             if (primary != null && kind is "action" or "return")
             {
@@ -210,7 +265,7 @@ public static class ControlFlowReader
                 case DoStatementSyntax d:
                     return Loop(d.Condition, Compact(d.Condition), d.Statement, next, after: true);
                 case CommonForEachStatementSyntax f:
-                    return Loop(f.Expression, "More items in " + Compact(f.Expression) + "?", f.Statement, next);
+                    return Loop(f.Expression, "For each item in " + Compact(f.Expression), f.Statement, next);
                 case ForStatementSyntax f:
                     var first = f.Condition == null ? Step("loop", f, "Repeat") :
                         Loop(f.Condition, Compact(f.Condition), f.Statement, next, increments: f.Incrementors);

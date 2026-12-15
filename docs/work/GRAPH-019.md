@@ -15,8 +15,9 @@ A developer can select an operation in an unfamiliar application, follow a short
 4. **Business Flow**. Show a readable sequence with collapsible decisions, source links, effects and related test evidence. Verify the same view on independent operations. Avoid claiming a transaction outcome from save sites.
    - **4.1. Restorable views and operation context**. Distinguish application code from test setup, follow bounded delegations and reopen evidence at the selected step.
 5. **Scenario selection**. Let a developer supply request values and assumptions about stored state. Highlight reachable paths, preserve unknown alternatives and explain each exclusion. Include explicit values, defaults and rejection cases.
+   - **5.1. Scenario readability**. Retain step types on possible paths. Use a consistent line and arrowhead for each path state.
 
-This is a delivery estimate. Runtime observations, complete [failure modeling](GRAPH-008.md) and [TypeScript support](GRAPH-018.md) have separate acceptance criteria.
+Runtime observations, complete [failure modeling](GRAPH-008.md) and [TypeScript support](GRAPH-018.md) have separate acceptance criteria.
 
 ## Evidence and next step
 
@@ -28,6 +29,10 @@ Milestone 4 provides [Business flow](../user-guide.md#read-a-business-flow). It 
 
 Milestone 4.1 adds [view links](../user-guide.md#reopen-a-view), test context, selected framework captions, registration evidence, a bounded operation overview and a detailed view of the owning method. See [validation and limits](../experiments/EXP-008.md).
 
+The [LINQ checks](../../server/Graph.Tests/LinqCaptionTests.cs) cover renamed lookups, iteration, negated predicates, misleading names and restored snapshots. A separate local check used a temporary C# example and cached EF Core 9.0.9 reference metadata. Chrome showed the lookup, null check, list and loop captions in [Business flow](../user-guide.md#read-a-business-flow), retained the multiline query and opened the loop's source line from a scenario. The example files stayed unchanged and only Graph ran.
+
 Milestone 5 adds [Scenario Explorer](../user-guide.md#explore-a-scenario) to Business flow. Supply parameters and explicit assumptions, review open decisions, inspect the cause of a skipped step and follow the source. [Scenario checks](../experiments/EXP-009.md) cover direct forwarding, renamed rules, an optional branch, a default and several rejection paths.
+
+Milestone 5.1 simplifies the [scenario legend](../reading-the-map.md#reading-a-scenario). [Visual checks](../experiments/EXP-010.md) cover both branches of a decision, excluded steps, source locations and arrowheads.
 
 The initial milestone is implemented for a bounded set of source constructs. Further work includes richer expression support, propagation through framework pipelines, and explanations across more than one delegated layer. The framework work in [GRAPH-005](GRAPH-005.md) remains active. Recovery and observed execution stay separate.

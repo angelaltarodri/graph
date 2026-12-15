@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using Graph.Domain;
 using Graph.Infrastructure.Repositories;
 using Graph.Infrastructure.Storage;
 
@@ -26,6 +27,7 @@ internal static class SnapshotView
             s.Branch,
             s.Commit,
             s.Graph.Nodes,
+            architecture = SystemArchitecture.Read(s.Graph),
             s.Graph.Links,
             warnings = s.Graph.Warnings.Concat(importWarnings),
             revisions = SourceReader.Versions(repo.Root).Concat(catalog.History(repo.Id)).ToList(),

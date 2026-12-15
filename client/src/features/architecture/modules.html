@@ -1,0 +1,245 @@
+<div class="heading">
+  <div class="title">
+    <button class="up" (click)="selected ? open() : projects.emit(host?.id || '')">
+      <lucide-icon name="arrow-left" [size]="15" />{{ selected ? 'All modules' : 'All projects' }}
+    </button>
+    <h1>{{ selected?.title || 'Functional modules' }}</h1>
+    @if (host && !busy && !error) {
+      <p>
+        {{ host.name }} ·
+        {{
+          selected
+            ? qty(selected.rows.length, 'entry point') + ' · ' + qty(selected.links, 'connection')
+            : summary
+        }}
+      </p>
+    }
+  </div>
+  @if (!selected && !busy && !error) {
+    <label class="find"
+      ><lucide-icon name="search" [size]="15" />
+      <input
+        aria-label="Find modules or entry points"
+        placeholder="Find a module, route or method"
+        [(ngModel)]="query"
+        (ngModelChange)="search()"
+      />
+      @if (query) {
+        <button aria-label="Clear module search" (click)="query = ''; search()">
+          <lucide-icon name="x" [size]="14" />
+        </button>
+      }
+    </label>
+  }
+</div>
+@if (busy || error) {
+  <div class="blank">{{ busy ? 'Reading module evidence…' : error }}</div>
+} @else if (!selected) {
+  <graph-viewport name="Module overview">
+    <div class="overview">
+      @if (unresolved) {
+        <p>{{ qty(unresolved, 'worker registration') }} without a unique entry method.</p>
+      }
+      @for (group of groups; track group.title) {
+        <section>
+          <h2>
+            {{ group.title }} <span>{{ group.cards.length }}</span>
+          </h2>
+          <p>{{ group.description }}</p>
+          <div class="cards">
+            @for (card of group.cards; track card.id) {
+              <button class="area" [attr.data-kind]="card.kind" (click)="open(card)">
+                <span class="glyph"
+                  ><lucide-icon
+                    [name]="
+                      card.kind === 'module' ? 'boxes' : card.kind === 'route' ? 'waypoints' : 'circle-help'
+                    "
+                    [size]="17"
+                /></span>
+                <span class="name">{{ card.title }}</span
+                ><lucide-icon name="chevron-right" [size]="15" />
+                <small>{{ qty(card.rows.length, 'entry point') }} · {{ qty(card.links, 'link') }}</small>
+              </button>
+            }
+          </div>
+        </section>
+        @if (group.cards[0].kind === 'module' && paths.length && !query) {
+          <section>
+            <button class="paths-heading" [attr.aria-expanded]="showPaths" (click)="showPaths = !showPaths">
+              <span>Connections</span> <small>{{ paths.length }}</small>
+              <lucide-icon [name]="showPaths ? 'chevron-down' : 'chevron-right'" [size]="16" />
+            </button>
+            @if (showPaths) {
+              <p>From caller to target, ordered by the number of source locations.</p>
+              <div class="paths">
+                @for (path of paths; track path) {
+                  <button class="path" (click)="inspect(path)">
+                    <strong>{{ path.from.title }}</strong
+                    ><lucide-icon name="arrow-right" [size]="16" /> <strong>{{ path.to.title }}</strong
+                    ><small>{{ qty(path.sites.length, 'site') }}</small>
+                    <lucide-icon name="chevron-right" [size]="14" />
+                  </button>
+                }
+              </div>
+            }
+          </section>
+        }
+      } @empty {
+        <p>
+          {{ query ? 'No modules or entry points match your search.' : 'No entry methods were resolved.' }}
+        </p>
+      }
+    </div>
+  </graph-viewport>
+} @else {
+  <div class="body">
+    <graph-viewport name="Module dependencies">
+      <div class="diagram">
+        @for (side of sides; track side.title; let first = $first) {
+          <div class="branch" [class.receivers]="!first">
+            <h3>{{ side.title }} · {{ side.peers.length }}</h3>
+            <div class="links">
+              @for (p of side.peers; track p.id) {
+                <div class="arm">
+                  <button class="peer" [attr.aria-pressed]="p === peer" (click)="show(p)">
+                    <strong>{{ p.card.title }}</strong>
+                    <small
+                      >{{ qty(p.sites.length, 'site') }}<lucide-icon name="chevron-right" [size]="13"
+                    /></small>
+                  </button>
+                </div>
+              } @empty {
+                <p class="none">No links found</p>
+              }
+            </div>
+          </div>
+          @if (first) {
+            <div class="center">
+              <h3>
+                {{
+                  selected.kind === 'module'
+                    ? 'Inferred module'
+                    : selected.kind === 'route'
+                      ? 'Route group'
+                      : 'Needs review'
+                }}
+              </h3>
+              <button class="focus-card" (click)="show()" [attr.aria-pressed]="!peer" data-step="0">
+                <lucide-icon name="boxes" [size]="20" />
+                <strong>{{ selected.title }}</strong>
+                <small>{{ qty(selected.rows.length, 'entry point') }}</small>
+              </button>
+            </div>
+          }
+        }
+      </div>
+      <p class="caption">
+        Arrows follow calls and inferred dispatch. Select a neighbor to inspect the source.
+      </p>
+    </graph-viewport>
+    <section class="details" #details aria-label="Module details" (scroll)="offset = details.scrollTop">
+      @if (peer) {
+        <button class="up" (click)="show()"><lucide-icon name="arrow-left" [size]="15" />Entry points</button>
+        <h2>
+          {{ peer.incoming ? peer.card.title : selected.title }} →
+          {{ peer.incoming ? selected.title : peer.card.title }}
+        </h2>
+        <p>{{ qty(peer.sites.length, 'source site') }} · Runtime frequency unknown</p>
+        <button class="pivot" (click)="open(peer.card)">
+          Explore {{ peer.card.title }}<lucide-icon name="arrow-right" [size]="14" />
+        </button>
+        @for (site of peer.sites; track $index) {
+          <div class="evidence">
+            <h3>{{ site.kind === 'dispatch' ? 'Inferred dispatch' : 'Direct call' }}</h3>
+            <button class="source" (click)="source(site.from, site.line)">
+              <lucide-icon name="file-code-2" [size]="15" />{{ method(site.from) }} · L{{ site.line }}
+            </button>
+            <button class="source" (click)="source(site.to)">
+              <lucide-icon name="arrow-right" [size]="15" />{{ method(site.to) }}
+            </button>
+          </div>
+        }
+      } @else {
+        <div class="tabs">
+          <button [attr.aria-pressed]="!tests" (click)="show()">
+            Entry points · {{ selected.entries.length }}
+          </button>
+          <button [attr.aria-pressed]="tests" (click)="show(undefined, true)">
+            Tests · {{ selected.tests.length }}
+          </button>
+        </div>
+        <p>
+          {{
+            tests
+              ? 'Tests that call a mapped method directly. Open a test to inspect its assertions.'
+              : 'Open a business flow or expand a row to see why it belongs here.'
+          }}
+        </p>
+        <input
+          class="filter"
+          aria-label="Filter module entries"
+          [placeholder]="tests ? 'Filter tests' : 'Filter routes and methods'"
+          [(ngModel)]="filter"
+          (ngModelChange)="filterRows()"
+        />
+        @for (row of rows.slice(0, limit); track row.node.id) {
+          @let node = row.node;
+          @if (row.entry; as entry) {
+            <div class="entry-row">
+              <button class="operation" title="Open business flow" (click)="openFlow.emit(node)">
+                <b>{{ node.endpoint?.split(' ')?.[0] || 'JOB' }}</b>
+                <span>{{ node.endpoint?.split(' ')?.slice(1)?.join(' ') || node.detail }}</span>
+              </button>
+              <button
+                class="why"
+                [attr.aria-label]="'Show evidence for ' + (node.endpoint || node.detail)"
+                [attr.aria-expanded]="expanded === node.id"
+                (click)="expanded = expanded === node.id ? '' : node.id"
+              >
+                <lucide-icon name="chevron-down" [size]="16" />
+              </button>
+            </div>
+            @if (expanded === node.id) {
+              <div class="evidence">
+                <p>{{ reasons[entry.reason] }}</p>
+                <button class="source" (click)="source(node.id)">
+                  <lucide-icon name="file-code-2" [size]="15" />{{ node.path.split('/').pop() }} · L{{
+                    node.line
+                  }}
+                </button>
+                @for (id of entry.evidence; track id) {
+                  @if (id !== node.id) {
+                    <button class="source" [title]="nodes.get(id)?.qualified || ''" (click)="source(id)">
+                      <lucide-icon name="arrow-right" [size]="15" />{{ method(id) }} · L{{
+                        nodes.get(id)?.line
+                      }}
+                    </button>
+                  }
+                }
+              </div>
+            }
+          } @else {
+            <button class="source test" (click)="source(node.id)">
+              <lucide-icon name="flask-conical" [size]="15" />{{ node.scenario || node.name }}
+            </button>
+          }
+        } @empty {
+          <p>
+            {{
+              filter
+                ? 'No matches.'
+                : tests
+                  ? 'No direct test calls found in this snapshot.'
+                  : 'No entries found.'
+            }}
+          </p>
+        }
+        @if (rows.length > limit) {
+          <button class="pivot" (click)="limit = limit + 30">
+            Show more · {{ rows.length - limit }} left
+          </button>
+        }
+      }
+    </section>
+  </div>
+}

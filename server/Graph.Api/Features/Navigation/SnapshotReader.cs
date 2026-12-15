@@ -18,6 +18,9 @@ public sealed class SnapshotReader(Catalog catalog)
         return catalog.Load(repo.Id, snapshot) ?? throw new ArgumentException("Version unavailable.");
     }
 
+    public ModuleMap Modules(Repo repo, string snapshot, string project) =>
+        FunctionalModules.Read(Require(repo, snapshot).Graph, project);
+
     public DatabaseLineage Lineage(Repo repo, string snapshot) =>
         DatabaseLineage.Resolve(Require(repo, snapshot).Graph.Store);
 

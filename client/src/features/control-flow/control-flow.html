@@ -114,7 +114,7 @@
         <div class="paper" [style.width.px]="diagram.width" [style.height.px]="diagram.height">
           <svg [attr.width]="diagram.width" [attr.height]="diagram.height" aria-hidden="true">
             <defs>
-              @for (color of ['#94a9bf', '#098874', '#8262ba', '#c65b5f']; track color; let i = $index) {
+              @for (color of wireColors; track color; let i = $index) {
                 <marker
                   [id]="'flow-tip' + i"
                   viewBox="0 0 10 10"
@@ -132,13 +132,13 @@
               <path class="crossing" [attr.d]="wire.path" />
               <path
                 class="link-path"
+                [attr.stroke]="wireColors[tip(wire)]"
                 [attr.data-path]="trial?.edge(wire.from, wire.to)"
                 [attr.d]="wire.path"
                 [attr.data-from]="wire.from"
                 [attr.data-to]="wire.to"
                 [class.active]="active(wire)"
                 [class.repeat]="wire.back"
-                [class.reject]="wire.failure"
                 [attr.marker-end]="'url(#flow-tip' + tip(wire) + ')'"
               />
             }
@@ -146,8 +146,9 @@
               <path class="crossing" [attr.d]="hover.path" />
               <path
                 class="trace"
+                [attr.stroke]="wireColors[tip(hover)]"
                 [attr.d]="hover.path"
-                [class.reject]="hover.failure"
+                [attr.data-path]="trial?.edge(hover.from, hover.to)"
                 [class.repeat]="hover.back"
                 [attr.marker-end]="'url(#flow-tip' + tip(hover) + ')'"
               />
@@ -288,6 +289,10 @@
         <button class="source-link" (click)="source(selected.line)">
           <lucide-icon name="file-code-2" [size]="15" />View source · L{{ selected.line }}
         </button>
+        @if (selected.source && selected.source !== selected.label && !collapsed(selected)) {
+          <h3>Source expression</h3>
+          <code>{{ selected.source }}</code>
+        }
         @if (block; as group) {
           @if (!trial && !detailed && group.members.length > 1) {
             <button
@@ -411,10 +416,6 @@
               </button>
             }
           </details>
-        }
-        @if (!business && selected.source && selected.source !== selected.label) {
-          <h3>Source preview</h3>
-          <code>{{ selected.source }}</code>
         }
         @for (warning of data.warnings; track warning) {
           <p class="warn">{{ warning }}</p>

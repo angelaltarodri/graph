@@ -6,6 +6,24 @@ import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { strict as assert } from 'node:assert';
 
+async function checkPaths(flow) {
+  const errors = await flow.evaluate((host) => {
+    const issues = [];
+    for (const path of host.querySelectorAll('.link-path,.trace')) {
+      const marker = path.getAttribute('marker-end')?.match(/#([^)]+)/)?.[1];
+      const head = host.querySelector('[id="' + marker + '"] path');
+      if (!head || getComputedStyle(head).stroke !== getComputedStyle(path).stroke)
+        issues.push('Mismatched arrow');
+    }
+    for (const card of host.querySelectorAll('.step')) {
+      const css = getComputedStyle(card);
+      if (css.borderLeftWidth !== css.borderRightWidth || css.borderLeftColor !== css.borderRightColor)
+        issues.push('Unbalanced card border');
+    }
+    return issues;
+  });
+  assert.deepEqual(errors, []);
+}
 const root = mkdtempSync(join(tmpdir(), 'graph-check-'));
 const project = join(root, 'Demo repo');
 const chrome = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -32,6 +50,19 @@ try {
   mkdirSync(join(project, 'Migrations'));
   write('Migrations/Skip.Designer.cs', 'class ExcludedMigration {}');
   write('Demo.csproj', '<Project Sdk="Microsoft.NET.Sdk"/>');
+  mkdirSync(join(project, 'Tasks'));
+  write('Tasks/Runner.csproj', '<Project Sdk="Microsoft.NET.Sdk.Worker"/>');
+  write(
+    'Tasks/Startup.cs',
+    `
+    var builder = Host.CreateApplicationBuilder(args);
+    builder.Services.AddHostedService<ShipmentMonitor>();
+    builder.Build().Run();
+    class ShipmentMonitor : BackgroundService {
+      protected override Task ExecuteAsync(CancellationToken token) => Task.CompletedTask;
+    }
+  `,
+  );
   write('A sample.cs', 'class Order { public int Previous() => 1; public int Amount() => 42; }');
   write(
     'Endpoints.cs',
@@ -130,7 +161,7 @@ try {
   const click = (word) => text(word).click();
   const tab = (i) => page.locator('nav button').nth(i).click();
   await page.goto(url);
-  await page.locator('.central').waitFor();
+  await page.locator('graph-architecture .origin').waitFor();
   await page.getByTitle('Manage workspaces').click();
   await click('New');
   await page.locator('.modal input').fill('Orders');
@@ -138,6 +169,19 @@ try {
   await page.getByPlaceholder('/Users/user/Projects/my-api').fill(project);
   await click('Add and analyze');
   await text('Demo repo').waitFor();
+  const architecture = page.locator('graph-architecture');
+  await architecture.locator('.unit[data-role=workerHost] .drill:not(.modules)').click();
+  const worker = architecture.locator('.details h2').filter({ hasText: 'ShipmentMonitor' });
+  await worker.waitFor();
+  await page.waitForURL(/host=/);
+  await page.reload();
+  await worker.waitFor();
+  await architecture.locator('.site').filter({ hasText: 'Service registration' }).click();
+  await page.locator('.sourcecode .hl').filter({ hasText: 'AddHostedService<ShipmentMonitor>' }).waitFor();
+  await page.keyboard.press('Escape');
+  await architecture.getByText('All projects', { exact: true }).click();
+  await architecture.locator('.unit[data-role=workerHost] .item[aria-pressed=true]').waitFor();
+  await page.getByLabel('Graph view').selectOption('calls');
   await page.locator('.card.central').waitFor();
   await page.locator('.endpoint.chosen').click();
   await page.locator('.link.inferred').click();
@@ -189,6 +233,12 @@ try {
   await follow('Yes');
   await flow.locator('.stop').waitFor();
   await flow.locator('.expand-group').click();
+  await flow.getByLabel('Find a step').fill('store.Customers.First');
+  await flow.locator('.step[aria-pressed=true]').filter({ hasText: 'Get the first customer' }).waitFor();
+  assert.equal(await flow.locator('.inspector code').textContent(), 'customer = store.Customers.First()');
+  await flow.locator('.source-link').click();
+  assert.match(await page.locator('.sourcecode .hl').innerText(), /var customer = store.Customers.First\(\)/);
+  await page.keyboard.press('Escape');
   await flow.getByLabel('Find a step').fill('order.Ship');
   await flow.locator('.step[aria-pressed=true]').filter({ hasText: 'Ship?' }).waitFor();
   await page.getByTitle('Zoom out').click();
@@ -206,6 +256,7 @@ try {
   await decision.and(flow.locator('[data-result=Open]')).waitFor();
   await supplied.getByRole('button', { name: 'false', exact: true }).click();
   await decision.and(flow.locator('[data-result=No]')).waitFor();
+  await checkPaths(flow);
   await step('Assign delivery').and(flow.locator('[data-result=Excluded]')).waitFor();
   await step('Add to invoices').and(flow.locator('[data-result=Possible]')).waitFor();
   await page.screenshot({ path: join(tmpdir(), 'graph-scenario.png'), animations: 'disabled' });
@@ -225,11 +276,17 @@ try {
   await reopened.locator('.step[data-result=Excluded]').filter({ hasText: 'Assign delivery' }).click();
   await reopened.locator('.explanation').filter({ hasText: 'Excluded by' }).waitFor();
   await reopened.getByText('Go to decision', { exact: true }).click();
-  await reopened.locator('.step[aria-pressed=true][data-result=No]').waitFor();
+  const restoredDecision = reopened.locator('.step[aria-pressed=true][data-result=No]');
+  await restoredDecision.waitFor();
+  // The selected card can render before the view link records its step.
+  const decisionId = await restoredDecision.getAttribute('data-step');
+  await reopened.waitForURL((url) => new URLSearchParams(url.hash.split('?')[1]).get('step') === decisionId);
   await reopened.reload();
-  await reopened.locator('.step[aria-pressed=true][data-result=No]').waitFor();
+  await restoredDecision.waitFor();
   await reopened.close();
+  await checkPaths(flow);
   await sandbox.getByText('Reset', { exact: true }).click();
+  await checkPaths(flow);
   await decision.and(flow.locator('[data-result=Open]')).waitFor();
   await page.getByTitle('Close scenario').click();
   await page.getByTitle('Copy view link').click();

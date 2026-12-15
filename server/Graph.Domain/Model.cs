@@ -25,6 +25,7 @@ public record CodeGraph(List<Node> Nodes, List<Link> Links, List<string> Warning
     public List<DispatchSite> Dispatches { get; init; } = [];
     public List<ServiceBinding> Bindings { get; init; } = [];
     public List<CallHint> Hints { get; init; } = [];
+    public List<HostingFact> Hosting { get; init; } = [];
     public List<StoreFact> Store { get; init; } = [];
 }
 public record Revision(string Value, string Label, string Kind);

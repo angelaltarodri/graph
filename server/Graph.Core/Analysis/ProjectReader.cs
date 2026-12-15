@@ -5,6 +5,7 @@ namespace Graph.Core.Analysis;
 
 internal record Project(string Id, string Name, List<string> Sources, List<string> References, bool ImplicitUsings, bool Web)
 {
+    public bool Worker { get; init; }
     public HashSet<string> Linked { get; } = new(StringComparer.Ordinal);
     public string[] Friends { get; init; } = [];
     public string[] Imports { get; init; } = [];
@@ -22,11 +23,35 @@ internal static class ProjectReader
         foreach (var (path, text) in files.Where(f => f.Key.EndsWith(".csproj")).OrderBy(f => f.Key))
         {
             var xml = ParseXml(path, text, graph);
-            var web = xml.Root?.Attribute("Sdk")?.Value.Contains(".Web") == true;
+            var attribute = xml.Root?.Attribute("Sdk");
+            var sdk = attribute?.Value.Split('/')[0].Trim();
+            var web = sdk == "Microsoft.NET.Sdk.Web";
+            var worker = sdk == "Microsoft.NET.Sdk.Worker";
+            var sdkKind = web ? "webSdk" : worker ? "workerSdk" : sdk == "Microsoft.NET.Sdk" ? "sdk" : "other";
+            graph.Hosting.Add(new(path, sdkKind, attribute != null ? Line(attribute) : 1));
+            static bool Direct(XElement node) => !node.AncestorsAndSelf().Any(a => a.Attribute("Condition") != null);
+            static int Line(XObject node) => ((System.Xml.IXmlLineInfo)node).LineNumber;
+            var output = xml.Descendants("OutputType").LastOrDefault();
+            if (output != null)
+            {
+                var kind = !Direct(output) ? "unknown" : output.Value.Trim().ToLowerInvariant() switch
+                {
+                    "exe" or "winexe" => "executable",
+                    "library" => "library",
+                    _ => "unknown"
+                };
+                graph.Hosting.Add(new(path, kind, Line(output)));
+            }
+            var test = xml.Descendants("IsTestProject").LastOrDefault(Direct);
+            var testSdk = xml.Descendants("PackageReference").FirstOrDefault(p => Direct(p) &&
+                string.Equals((string?)p.Attribute("Include"), "Microsoft.NET.Test.Sdk", StringComparison.OrdinalIgnoreCase));
+            if (test != null ? test.Value.Trim().Equals("true", StringComparison.OrdinalIgnoreCase) : testSdk != null)
+                graph.Hosting.Add(new(path, "testProject", Line(test ?? testSdk!)));
             var project = new Project(path, xml.Descendants("AssemblyName").FirstOrDefault()?.Value
                 ?? Path.GetFileNameWithoutExtension(path), [], [],
                 xml.Descendants("ImplicitUsings").FirstOrDefault()?.Value != "disable", web)
             {
+                Worker = worker,
                 Friends = xml.Descendants("InternalsVisibleTo").Where(e => !e.AncestorsAndSelf().Any(a => a.Attribute("Condition") != null))
                     .Select(e => (string?)e.Attribute("Include")).OfType<string>().ToArray(),
                 Imports = xml.Descendants("Using").Select(e => (string?)e.Attribute("Include"))
@@ -84,6 +109,7 @@ internal static class ProjectReader
                 {
                     parent = new Project("loose", "Loose files", [], [], true, false);
                     projects.Add(parent);
+                    graph.Hosting.Add(new(parent.Id, "loose", 0));
                     graph.Nodes.Add(new("loose", "project", parent.Name, "C#", null, "", 0, 0, ""));
                 }
             }

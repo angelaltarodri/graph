@@ -43,7 +43,7 @@ const original = JSON.parse(brotliDecompressSync(entry.data).toString('utf8'));
 assert.equal(original.Fingerprint, fingerprint);
 assert.equal(original.Profile.mode ?? original.Profile.Mode, 'application-tests');
 const checksum = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
-const digest = (graph) => [graph.nodes, graph.links, graph.warnings].map(checksum);
+const digest = (graph) => [graph.nodes, graph.links, graph.warnings, graph.architecture].map(checksum);
 const results = { started: new Date().toISOString(), fingerprint, samples: [] };
 let peak = 0,
   timer;
@@ -129,6 +129,14 @@ try {
     ]);
     assert.ok(flow.first != null && flow.steps.length > 0);
     const hashes = [...digest(view), checksum(lineage), checksum(flow)];
+    for (const project of view.architecture.filter(
+      (p) => p.role !== 'tests' && (p.routes.length || p.workers.length),
+    )) {
+      const map = await api(
+        repoId + '/modules?snapshot=' + view.id + '&project=' + encodeURIComponent(project.id),
+      );
+      hashes.push(checksum(map));
+    }
     if (projection) {
       const combined = await operations.operation(
         flow,
@@ -150,7 +158,7 @@ try {
   page.setDefaultTimeout(130000);
   await page.addInitScript((id) => localStorage.setItem('graph.repo', id), id);
   await page.goto(url);
-  await page.locator('.central').waitFor();
+  await page.locator('graph-architecture .origin').waitFor();
   const digests = [];
   for (let i = 0; i < 3; i++) {
     const name = 'GraphRefreshProbe' + (987 + i);
@@ -210,6 +218,7 @@ try {
     assert.deepEqual(await evidence(clean.id, rebuilt, name), digests[i]);
     if (projection) results.samples[i].businessFlowMatched = true;
     results.samples[i].controlFlowMatched = true;
+    results.samples[i].modulesMatched = true;
     results.samples[i].lineageMatched = true;
     results.samples[i].identicalToRebuild = true;
     console.error('Full scan matched sample', i + 1);

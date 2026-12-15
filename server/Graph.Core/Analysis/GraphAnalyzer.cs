@@ -42,6 +42,7 @@ public sealed class GraphAnalyzer
         public List<Link> Links { get; } = [];
         public List<DispatchSite> Sites { get; } = [];
         public List<ServiceBinding> Bindings { get; } = [];
+        public List<HostingFact> Hosting { get; } = [];
         public List<CallHint> Hints { get; } = [];
         public List<StoreFact> Store { get; } = [];
     }
@@ -87,6 +88,7 @@ public sealed class GraphAnalyzer
                     foreach (var node in plan.Nodes[path])
                     {
                         graph.Nodes.Add(node);
+                        calls.Hosting.AddRange(plan.Hosting[node.Id]);
                         if (node.Kind is not ("method" or "test")) continue;
                         if (node.Id.StartsWith(project.Id + "#", StringComparison.Ordinal))
                             index.Methods.Add(node.Id[(project.Id.Length + 1)..], node.Id);
@@ -109,7 +111,9 @@ public sealed class GraphAnalyzer
                     var name = type.Identifier.ValueText;
                     var id = $"{path}#{model.GetDeclaredSymbol(type)?.ToDisplayString() ?? name}";
                     if (!typeIds.Add(id)) id += ":" + type.SpanStart;
-                    graph.Nodes.Add(At(type, id, "type", name, Path.GetFileName(path), path));
+                    var declarationNode = At(type, id, "type", name, Path.GetFileName(path), path);
+                    graph.Nodes.Add(declarationNode);
+                    HostingReader.Declaration(model.GetDeclaredSymbol(type) as INamedTypeSymbol, declarationNode, project.Id, calls.Hosting);
                     foreach (var method in type.ChildNodes().OfType<BaseMethodDeclarationSyntax>())
                     {
                         if (model.GetDeclaredSymbol(method) is not IMethodSymbol symbol) continue;
@@ -130,6 +134,7 @@ public sealed class GraphAnalyzer
                             node = node with { Endpoint = HttpRoutes.Action(declaration, symbol.ContainingType, model),
                                 Handles = MediatorDispatch.Handler(symbol) };
                         graph.Nodes.Add(node);
+                        if (HostingReader.Entry(symbol)) calls.Hosting.Add(new(node.Id, "entry", node.Line));
                         calls.Bodies.Add((node, method, model));
                     }
                 }
@@ -138,6 +143,7 @@ public sealed class GraphAnalyzer
                 {
                     var main = At(root, path + "#main", "method", "Main", "Program", path);
                     graph.Nodes.Add(main);
+                    calls.Hosting.Add(new(main.Id, "topLevel", top[0].GetLocation().GetLineSpan().StartLinePosition.Line + 1));
                     foreach (var statement in top) calls.Bodies.Add((main, statement, model));
                 }
                 var routeIds = new HashSet<string>(StringComparer.Ordinal);
@@ -175,6 +181,12 @@ public sealed class GraphAnalyzer
         {
             var imports = !project.ImplicitUsings ? "" : "global using System; global using System.Collections.Generic; global using System.IO; " +
                 "global using System.Linq; global using System.Threading; global using System.Threading.Tasks; global using System.Net.Http;";
+            if (project.Worker && project.ImplicitUsings) imports += """
+                global using Microsoft.Extensions.Configuration;
+                global using Microsoft.Extensions.DependencyInjection;
+                global using Microsoft.Extensions.Hosting;
+                global using Microsoft.Extensions.Logging;
+                """;
             if (project.Web && project.ImplicitUsings) imports += """
                 global using Microsoft.AspNetCore.Builder;
                 global using Microsoft.AspNetCore.Hosting;
@@ -212,6 +224,7 @@ public sealed class GraphAnalyzer
             graph.Hints.AddRange(file.Hints);
             graph.Store.AddRange(file.Store);
             ResolveFile(index, graph, file);
+            graph.Hosting.AddRange(file.Hosting.OrderBy(f => f.Line).ThenBy(f => f.Owner, StringComparer.Ordinal));
         }
         var unresolved = graph.Unresolved.Sum(row => row.Value.Count);
         if (unresolved > 0)
@@ -243,9 +256,10 @@ public sealed class GraphAnalyzer
                 }
                 if (call is InvocationExpressionSyntax invocation)
                 {
-                    if (FrameworkCalls.Caption(target, invocation) is { } caption)
+                    if ((FrameworkCalls.Caption(target, invocation) ?? LinqCalls.Caption(target, invocation)) is { } caption)
                         graph.Hints.Add(new(node.Id, call.SpanStart, caption));
                     FrameworkCalls.Register(target, invocation, node, index.Methods, graph.Bindings);
+                    HostingReader.Call(target, invocation, node, file.Hosting);
                 }
                 MediatorDispatch.ObserveSend(model, call, target, node, graph);
                 if (!index.Methods.TryGetValue(SymbolKey(target), out var to))

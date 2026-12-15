@@ -11,6 +11,8 @@
 | [EXP-007](EXP-007.md) | Can a concise business flow preserve error paths and distinguish parallel decisions? |
 | [EXP-008](EXP-008.md) | Can links restore a specific operation and distinguish application paths from test setup? |
 | [EXP-009](EXP-009.md) | Which paths can be excluded by supplied inputs and assumptions without executing the application? |
+| [EXP-010](EXP-010.md) | Can a repository map separate applications, hosted workers and tests while preserving navigation and scenario evidence? |
+| [EXP-011](EXP-011.md) | Can an application map explain the source of a module grouping and the direction of its dependencies? |
 
 ## Protocol
 

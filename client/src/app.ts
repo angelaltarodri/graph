@@ -12,6 +12,8 @@ import {
   testing,
 } from './features/navigation/purpose';
 import { indexEntryPoints, EntryGroup } from './features/navigation/entry-points';
+import { ModuleView } from './features/architecture/modules';
+import { ArchitectureView } from './features/architecture/architecture';
 import { Canvas } from './canvas';
 import { ControlFlowView } from './features/control-flow/control-flow';
 import { LineageView } from './lineage';
@@ -62,7 +64,16 @@ const q = encodeURIComponent;
 @Component({
   selector: 'graph-root',
   standalone: true,
-  imports: [FormsModule, DatePipe, LucideAngularModule, Canvas, LineageView, ControlFlowView],
+  imports: [
+    FormsModule,
+    DatePipe,
+    LucideAngularModule,
+    Canvas,
+    LineageView,
+    ControlFlowView,
+    ArchitectureView,
+    ModuleView,
+  ],
   templateUrl: 'app.html',
 })
 export class App {
@@ -79,7 +90,18 @@ export class App {
   rev = 'local';
   against = '';
   page: Page = 'map';
-  mode: Mode = 'calls';
+  mode: Mode = 'architecture';
+  views: Record<Mode, { title: string; icon: string }> = {
+    architecture: { title: 'System architecture', icon: 'network' },
+    modules: { title: 'Functional modules', icon: 'boxes' },
+    calls: { title: 'Call graph', icon: 'waypoints' },
+    business: { title: 'Business flow', icon: 'workflow' },
+    flow: { title: 'Control flow', icon: 'git-branch' },
+    lineage: { title: 'Database lineage', icon: 'database' },
+    structure: { title: 'Structure', icon: 'list-tree' },
+    dependencies: { title: 'Dependencies', icon: 'boxes' },
+  };
+  modes = Object.keys(this.views) as Mode[];
   dialogs: Dialog = '';
   draft = '';
   notes = new Map<string, Note>();
@@ -238,6 +260,9 @@ export class App {
   treeOffset = 0;
   listOffset = 0;
   guardList = false;
+  moduleProject?: string;
+  @ViewChild(ModuleView) modules?: ModuleView;
+  @ViewChild(ArchitectureView) architecture?: ArchitectureView;
   @ViewChild(Canvas) map?: Canvas;
   @ViewChild(ControlFlowView) flow?: ControlFlowView;
   @ViewChild(LineageView) lineage?: LineageView;
@@ -250,8 +275,8 @@ export class App {
     if (!this.refCache.has(s)) this.refCache.set(s, references(s.nodes));
     return this.refCache.get(s)!;
   }
-  private view(): ViewState | undefined {
-    if (!this.repo || !this.s || this.busy || this.restoring) return;
+  private view(refreshing = false): ViewState | undefined {
+    if (!this.repo || !this.s || (this.busy && !refreshing) || this.restoring) return;
     const ref = (v?: Vertex) => (v ? key(v.id) : undefined);
     const code = this.dialogs === 'code' ? this.code : undefined;
     const v: ViewState = {
@@ -291,7 +316,11 @@ export class App {
       else v.files = [...this.expanded].map(key).join(',') || '-';
       v.wide = this.wide;
       v.hideTests = !this.showTests;
-      if (this.flow) {
+      if (this.architecture) Object.assign(v, this.architecture.capture());
+      else if (this.modules) {
+        if (this.modules.busy) return;
+        Object.assign(v, this.modules.capture());
+      } else if (this.flow) {
         if (!this.flow.data && !this.flow.error) return;
         Object.assign(v, this.flow.capture());
       } else if (this.lineage) {
@@ -374,6 +403,7 @@ export class App {
         this.notice('This symbol is missing in this version. Showing the repository entry point.');
       }
       this.mode = v.mode;
+      this.moduleProject = v.mode === 'modules' ? v.unit : undefined;
       this.focus = focus ?? this.bestFocus();
       if (!refreshing) this.backStack = [];
       this.callFocus = undefined;
@@ -416,9 +446,17 @@ export class App {
         } else this.notice('The linked selection is unavailable.');
       }
       this.cd.detectChanges();
-      await Promise.all([this.flow?.ready, this.lineage?.ready]);
+      await Promise.all([this.flow?.ready, this.lineage?.ready, this.modules?.ready]);
       if (seq !== this.navigationId) return;
       let valid = !!focus;
+      if (this.architecture) {
+        valid = this.architecture.restore(v);
+        if (!valid) this.notice('The linked project or worker is unavailable in this version.');
+      }
+      if (this.modules) {
+        valid = this.modules.restore(v);
+        if (!valid) this.notice('The linked module or connection is unavailable in this version.');
+      }
       if (this.flow && valid) {
         valid = this.flow.restoreLink(v);
         if (!valid) this.notice('The flow changed. Showing its first available step.');
@@ -435,6 +473,8 @@ export class App {
       if (v.tree != null) this.treePanel?.nativeElement.scrollTo(0, v.tree);
       this.listPanel?.nativeElement.scrollTo(0, this.listOffset);
       if (valid) {
+        this.architecture?.restorePosition(v);
+        this.modules?.restorePosition(v);
         this.map?.restore(v);
         this.lineage?.restorePosition(v);
         this.flow?.restorePosition(v);
@@ -547,7 +587,8 @@ export class App {
     this.activeEndpoint = '';
     this.rev = version;
     this.against = '';
-    this.mode = 'calls';
+    this.mode = 'architecture';
+    this.moduleProject = undefined;
     this.page = 'map';
     this.search = '';
     this.selection = undefined;
@@ -591,13 +632,21 @@ export class App {
   async load(quiet = false) {
     if (!this.repo) return;
     const ticket = ++this.ticket;
-    const saved = quiet && this.page === 'map' ? this.view() : undefined;
+    let saved: ViewState | undefined;
     const sequence = this.navigationId;
     this.busy = true;
     this.error = '';
     try {
       const s = await api<Snapshot>(this.repo.id + '/view?rev=' + q(this.rev));
       if (ticket !== this.ticket) return;
+      // A scan can outlast a navigation or the opening of a source dialog.
+      // Capture the latest view just before replacing the snapshot.
+      if (quiet && (this.dialogs || this.selection)) {
+        this.pendingRefresh = true;
+        this.pulse = -1;
+        return;
+      }
+      if (quiet && this.page === 'map') saved = this.view(true);
       this.pendingRefresh = false;
       for (const r of s.revisions) if (r.kind === 'branch') r.value = 'b:' + r.label;
       this.s = s;
@@ -662,7 +711,7 @@ export class App {
     const s = this.s!;
     if (this.callFocus && this.nodes.has(this.callFocus.id)) return this.nodes.get(this.callFocus.id);
     if (this.firstMethod) return this.firstMethod;
-    this.mode = 'structure';
+    if (this.mode !== 'architecture') this.mode = 'structure';
     return s.nodes[0];
   }
   toggleController(id: string) {
@@ -777,11 +826,26 @@ export class App {
       this.populate();
     }
   }
-  setMode(mode: Mode) {
+  showProject(id: string) {
+    this.setMode('architecture');
+    this.cd.detectChanges();
+    if (id) this.architecture?.restore({ unit: key(id) });
+  }
+  setMode(mode: Mode, project?: string) {
+    if (mode === 'modules') {
+      const selected = this.architecture?.selected?.project;
+      const id = project || (selected && this.architecture?.canExplore(selected) ? selected.id : undefined);
+      this.moduleProject = id ? key(id) : undefined;
+    }
     if (this.showOld) this.focus = this.bestFocus();
     this.mode = mode;
     this.entries =
-      (mode === 'calls' || mode === 'flow' || mode === 'business' || mode === 'lineage') &&
+      (mode === 'architecture' ||
+        mode === 'modules' ||
+        mode === 'calls' ||
+        mode === 'flow' ||
+        mode === 'business' ||
+        mode === 'lineage') &&
       !!this.controllers.length;
     this.selection = undefined;
     this.showOld = false;
@@ -804,12 +868,24 @@ export class App {
   }
   render() {
     const data = this.graphSource;
-    if (!data || !this.focus || this.mode === 'lineage' || this.mode === 'flow' || this.mode === 'business') {
+    if (
+      !data ||
+      !this.focus ||
+      this.mode === 'architecture' ||
+      this.mode === 'modules' ||
+      this.mode === 'lineage' ||
+      this.mode === 'flow' ||
+      this.mode === 'business'
+    ) {
       this.diagram = undefined;
       return;
     }
     const links = edgesFor(data, this.mode, this.showTests);
     this.diagram = layout(data.nodes, links, this.focus, this.wide, innerWidth < 560);
+  }
+  openComponent(v: Vertex) {
+    if (v.kind === 'project') this.entries = false;
+    this.go(v, this.showOld, false);
   }
   openFlow(v: Vertex, old = false, business = false) {
     this.mode = business ? 'business' : 'flow';

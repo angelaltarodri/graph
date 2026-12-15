@@ -14,6 +14,22 @@ import { businessFlow } from '../src/features/business-flow/business-model.ts';
 
 const view = { space: 'a', repo: 'b', page: 'map', mode: 'business', rev: 'b:release/2.0' };
 
+test('Module navigation retains project, source evidence, neighbor and filters', () => {
+  const state = {
+    ...view,
+    mode: 'modules',
+    unit: key('Web.csproj'),
+    module: key('Group'),
+    query: 'feature',
+    filter: 'book',
+    access: key('node'),
+    peer: key('dependency'),
+  };
+  assert.deepEqual(readView(link(state)), state);
+  for (const name of ['module', 'unit', 'access', 'peer'])
+    assert.notEqual(locationKey(state), locationKey({ ...state, [name]: undefined }));
+});
+
 test('Bookmarks round-trip public view fields and exclude unlisted state', () => {
   const state = {
     ...view,

@@ -2,9 +2,34 @@
 
 [Graph](../README.md) / User guide
 
-## Follow a real call
+## Explore system architecture
 
-On first launch, Graph opens its own backend. It includes the API, domain model, analysis library, infrastructure and tests. The initial focus follows detected entry points. You can always search for a method directly.
+On first launch, Graph opens its own backend in **Map → System architecture**. You can return to this view from the diagram selector. A saved link opens its original view.
+
+![Graph showing its API, three libraries and test project](images/architecture.png)
+
+1. Select **Graph.Api**. In **Source evidence**, open **Web SDK** to see the project declaration or **Top-level statements** for the first startup statement. Press **Esc** to return.
+2. Under **HTTP routes**, filter by route or method. Select **GET /api/{repo}/view** to open its **Business flow**. The list shows up to 20 matching entries. Use the browser Back button to return to the map.
+3. Select a library and choose **Structure** to explore its files. In a test project the count represents discovered test methods. Open **Tests** for results.
+4. In a project with background services, choose **Explore workers** or search by type in **Find a project or worker**. Select a worker to inspect its registration and declaration separately. If an entry method resolves, open **Call graph** or **Business flow**. **All projects** returns to the host project.
+5. Use **Copy view link** to keep the current project or worker, filters and diagram position. If an older saved snapshot lacks hosting evidence, select the working directory or a Git revision for a fresh analysis.
+
+See [how to interpret the groups](reading-the-map.md#reading-system-architecture) before using the map to plan a change.
+
+## Explore functional modules
+
+On **System architecture**, choose **Explore modules** on a project with routes or registered services. Alternatively, choose **Functional modules** in the diagram selector. With no eligible selection Graph prefers a Web API. Use **All projects** to change the project.
+
+![Graph showing four functional modules and three directional connections](images/modules.png)
+
+1. Search by module name, route, action or handler. Select **Analysis** in Graph. The center shows the selected module. **Used by** lists callers and **Uses** lists targets.
+2. Select **Navigation** under **Uses**. Choose a caller line to see the call or the target to read its definition. Press **Esc** to return. **Explore Navigation** switches focus. **Connections** on the overview also opens these source sites directly.
+3. Choose **Entry points**, then filter for `/view` in **Analysis**. Expand the row with its chevron to inspect the grouping evidence. Click the route itself to open **Business flow**. Browser Back returns to the filtered list.
+4. Choose **Tests** for direct test callers. Select a test to inspect its source. Use **Copy view link** to bookmark the selection. See [reading functional modules](reading-the-map.md#reading-functional-modules) for limits and uncertain groups.
+
+![Two calls from Analysis into Navigation with source locations](images/module-links.png)
+
+## Follow a real call
 
 ![Graph analyzing its own C# code](images/map.png)
 
@@ -53,8 +78,10 @@ Select a method or HTTP action on **Map** and choose **Business flow**. On a sma
 
 1. Start with the main decisions. In this example **Yes** assigns a delivery and **No** bypasses that step. Both paths reach the invoice insert. Hover or focus an answer to trace its arrow and highlight both ends. Click it to go to the destination. Red arrows lead to explicit or inferred throws.
 2. Select a grouped card. Read **Inside this group**, choose a specific step or select **Expand group** to reveal the checks and exits. **Collapse group** restores the summary. Search for a phrase or line such as `L41` to locate a step inside a group.
-3. Choose **View source** to verify the selected line. Click a **Data access** row to check a table operation. Select **Related tests** in the inspector or the test count above the diagram to see method-level tests, their report status and links to their definitions.
+3. Select an individual step to read the **Source expression** behind its caption. Choose **View source** to open the line in context. Click a **Data access** row to check a table operation. Select **Related tests** in the inspector or the test count above the diagram to see method-level tests, their report status and links to their definitions.
 4. At **Callback supplied**, choose **If invoked** to explore the supplied body or **Caller path** to follow the enclosing code. The diagram leaves callback timing open. Switch to **Control flow** to check the statements in the owning method. A callback appears at the call that receives it.
+
+For example, **Find matching station** can represent `station = await query.FirstOrDefaultAsync(token)`. The method takes the first match or returns the default value. An immediate null check can read **Station not found?**. **Load nearby stations** can represent `ToListAsync`. At **Any nearby stations left to process?**, **Yes** enters the loop body and **No** continues after the loop. Search for either the caption or a method such as `FirstOrDefaultAsync`.
 
 See [how to interpret a summary](reading-the-map.md#reading-business-flow) before using it to assess a change.
 

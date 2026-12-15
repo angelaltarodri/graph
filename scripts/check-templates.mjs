@@ -79,6 +79,12 @@ try {
     const routes = view.nodes.filter((n) => n.endpoint);
     assert.deepEqual(routes.map((n) => n.endpoint.toLowerCase()), ['get /weatherforecast']);
     const [route] = routes;
+    const host = view.architecture.find((p) => p.role === 'api');
+    const map = await api(id + '/modules?snapshot=' + view.id + '&project=' + encodeURIComponent(host.id));
+    assert.equal(map.modules.length, 1);
+    assert.equal(map.modules[0].kind, 'route');
+    assert.equal(map.modules[0].entries[0].node, route.id);
+    assert.equal(map.modules[0].entries[0].reason, name === 'Mvc' ? 'controller' : 'route');
     assert.equal(route.path, path);
     const source = await api(id + '/source?snapshot=' + view.id + '&id=' + encodeURIComponent(route.id));
     assert.equal(source.text, readFileSync(join(folder, path), 'utf8').replace(/^\uFEFF/, ''));

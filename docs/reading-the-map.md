@@ -2,6 +2,24 @@
 
 [Graph](../README.md) / Reading the map
 
+## Reading system architecture
+
+The top card identifies the repository or the project being explored. Lines group cards by role. They do not imply calls or execution order. A single project can expose HTTP routes and register several hosted workers. Select a card to see the source behind the classification.
+
+- **Applications** includes web projects, worker hosts and executables. An executable can be a tool or a probe. A web project with recognized HTTP routes is labeled **Web API**.
+- **Libraries** and **Test projects** have their own groups. Route counts belong to the project declaring the handler, including any routes in tests. **Unclassified** covers loose files or unresolved project settings.
+- **Registered** means a supported registration appears in the selected project. A worker can be declared in another library. **Declaration only** means no matching registration was recognized in this snapshot. Runtime activation, external wiring and deployments remain unknown.
+
+## Reading functional modules
+
+An **entry point** is an HTTP handler or a resolved method of a registered worker. Each appears in one group. Expand its row to see the source supporting that placement.
+
+- **Inferred modules** use named locations, request handlers or called methods. A method can call a shared service for incidental work, so confirm the intended owner at the source.
+- **Route groups** have a controller or URL in common. A similar label on an inferred module does not establish the same responsibility.
+- **Needs review** includes conflicting evidence and missing ownership. A worker can have a known registration and still lack a clear functional owner.
+
+Read **Used by → selected module → Uses** from left to right. The same neighbor can appear on both sides. A site is a source location, and a link groups sites in one direction. Choose a neighbor to distinguish direct calls from inferred dispatch. No visible link means the current analysis found none. Open **Tests** for methods that directly call mapped code. Check run results separately.
+
 ## What an arrow means
 
 The dark card is the current focus. Read each arrow from its origin toward the arrowhead. Select a card for the declaration, or click the connecting line to inspect the evidence. In compact mode a plus badge shows additional outgoing targets beyond the visible cards. The graph limits depth and shows a single route to each visible node. Open the detail panel to check additional calls, repeated references, and cycles.
@@ -49,11 +67,11 @@ Graph evaluates supported conditions against the values you provide. The result 
 | Diagram label | Meaning |
 | --- | --- |
 | Yes or No | The supplied values resolve a condition. Green indicates the selected answer. A selected answer can lead to a failure. |
-| Open | The available evidence leaves alternatives. Amber marks an unresolved choice. Loops, switches and callback timing remain open. |
-| Possible | At least one path to this step remains. An earlier unknown decision or a call outside the model may still prevent it. |
+| Open | The available evidence leaves alternatives. An amber badge and dashed amber arrows mark an unresolved choice. Loops, switches and callback timing remain open. |
+| Possible | At least one path to this step remains. The card keeps its original action, decision or exit styling. An earlier unknown decision or a call outside the model may still prevent it. |
 | Excluded | No displayed path reaches this step under the current values. Gray dashed paths stay inspectable. Look for the blocking decision in the side panel. |
 
-An excluded edge can point to a possible step when a second path enters the same step. The counts describe source decisions and steps. They cannot predict frequencies, count executed tests, establish branch coverage or verify a transaction. A callback and its caller continuation are separate contexts. The caller can remain possible after a rejection in the callback because exception propagation is unknown.
+The dark card is the selection. A red **Throw** card identifies an exception exit even when its path remains possible. Each arrowhead matches its line. An excluded edge can point to a possible step when a second path enters the same step. The counts describe source decisions and steps. They cannot predict frequencies, count executed tests, establish branch coverage or verify a transaction. A callback and its caller continuation are separate contexts. The caller can remain possible after a rejection in the callback because exception propagation is unknown.
 
 ## Reading control flow
 

@@ -60,7 +60,23 @@ export interface Profile {
   mode: string;
   exclude: string[];
 }
+export type HostingSite = { owner: string; line: number; kind: string; method?: string };
+export interface HostedWorker {
+  name: string;
+  identity: string;
+  declarations: HostingSite[];
+  registrations: HostingSite[];
+}
+export interface ArchitectureProject {
+  id: string;
+  role: string;
+  routes: string[];
+  tests: number;
+  evidence: HostingSite[];
+  workers: HostedWorker[];
+}
 export interface Snapshot {
+  architecture?: ArchitectureProject[] | null;
   profile: Profile;
   activeProfile: Profile;
   metrics: {
@@ -117,7 +133,15 @@ export const statuses: Record<string, string> = {
 };
 export const changes: Record<string, string> = { added: 'Added', removed: 'Removed', modified: 'Modified' };
 export type Change = keyof typeof changes;
-export type Mode = 'business' | 'flow' | 'calls' | 'dependencies' | 'structure' | 'lineage';
+export type Mode =
+  | 'architecture'
+  | 'modules'
+  | 'business'
+  | 'flow'
+  | 'calls'
+  | 'dependencies'
+  | 'structure'
+  | 'lineage';
 export interface Point {
   x: number;
   y: number;

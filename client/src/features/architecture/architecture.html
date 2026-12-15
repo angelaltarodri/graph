@@ -1,0 +1,222 @@
+<div class="heading">
+  <div>
+    @if (host) {
+      <button class="up" (click)="showWorkers()">
+        <lucide-icon name="arrow-left" [size]="15" />All projects
+      </button>
+    }
+    <h1>{{ host ? 'Hosted workers' : 'System architecture' }}</h1>
+    <p>
+      {{ host ? name(host) : repository }} ·
+      {{
+        host
+          ? quantity(host.workers.length, 'worker')
+          : quantity(projects.length, 'project') +
+            ' · ' +
+            workerCount +
+            ' registered ' +
+            (workerCount === 1 ? 'worker' : 'workers')
+      }}
+    </p>
+  </div>
+  <label class="find"
+    ><lucide-icon name="search" [size]="15" />
+    <input
+      aria-label="Find a project or worker"
+      [placeholder]="host ? 'Find a worker' : 'Find a project or worker'"
+      [(ngModel)]="query"
+      (ngModelChange)="search()"
+    />
+    @if (query) {
+      <button aria-label="Clear search" (click)="query = ''; search()">
+        <lucide-icon name="x" [size]="14" />
+      </button>
+    }
+  </label>
+</div>
+@if (!snapshot.architecture) {
+  <div class="blank">
+    This snapshot has no hosting evidence. Select the working directory or a Git revision for a new analysis.
+  </div>
+} @else if (!count) {
+  <div class="blank">
+    {{ query ? 'No matching projects or workers.' : 'No projects in this analysis profile.' }}
+  </div>
+} @else {
+  <div class="body">
+    <graph-viewport name="System architecture diagram">
+      <div class="tree-map" [class.single]="lanes.length === 1">
+        <div class="origin">
+          <lucide-icon [name]="host ? 'box' : 'folder-git-2'" [size]="19" />
+          <div>
+            <small>{{ host ? 'Project' : 'Repository' }}</small
+            ><strong>{{ host ? name(host) : repository }}</strong>
+          </div>
+        </div>
+        <div class="lanes">
+          @for (lane of lanes; track lane.name) {
+            <section class="lane">
+              <div class="group">
+                <b>{{ lane.name }}</b
+                ><span>{{ lane.items.length }}</span>
+              </div>
+              <div class="stack" [class.grid]="lanes.length === 1 && lane.items.length > 3">
+                @for (item of lane.items; track item.id) {
+                  <div
+                    class="unit"
+                    [class.selected]="item === selected"
+                    [attr.data-role]="item.worker ? 'worker' : item.project.role"
+                  >
+                    <button
+                      class="item"
+                      [attr.aria-pressed]="item === selected"
+                      [attr.data-step]="item === selected ? 0 : null"
+                      [title]="item.title + ' · ' + item.project.id"
+                      (click)="select(item)"
+                    >
+                      <span class="symbol-icon"><lucide-icon [name]="item.icon" [size]="17" /></span>
+                      <span class="caption">
+                        <small>{{ item.kind }}</small
+                        ><strong>
+                          @for (part of item.parts; track $index) {
+                            <span>{{ part }}</span
+                            ><wbr />
+                          }
+                        </strong>
+                        @if (!host && item.subtitle !== item.kind) {
+                          <span>{{ item.subtitle }}</span>
+                        }
+                      </span>
+                    </button>
+                    @if (!item.worker && canExplore(item.project)) {
+                      <button class="drill modules" (click)="openModules.emit(item.project.id)">
+                        <lucide-icon name="boxes" [size]="14" />Explore modules<lucide-icon
+                          name="chevron-right"
+                          [size]="14"
+                        />
+                      </button>
+                    }
+                    @if (!item.worker && item.project.workers.length) {
+                      <button class="drill" (click)="showWorkers(item.project)">
+                        <lucide-icon name="cpu" [size]="14" />Explore workers ·
+                        {{ item.project.workers.length }}<lucide-icon name="chevron-right" [size]="14" />
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+            </section>
+          }
+        </div>
+      </div>
+    </graph-viewport>
+    @if (selected; as item) {
+      <section
+        class="details"
+        #details
+        aria-label="Architecture details"
+        (scroll)="detailOffset = details.scrollTop"
+      >
+        <div class="kind">
+          <lucide-icon [name]="item.icon" [size]="15" />{{ item.worker ? 'Hosted worker' : item.kind }}
+        </div>
+        <h2>{{ item.title }}</h2>
+        <p>{{ item.project.id }}</p>
+        @if (item.worker; as worker) {
+          <p>
+            {{
+              worker.registrations.length
+                ? 'Registration found in this project. Runtime activation depends on startup and configuration.'
+                : 'Declared in source. No matching registration was resolved in this snapshot.'
+            }}
+          </p>
+          @if (!worker.declarations.length) {
+            <p>Implementation source unavailable.</p>
+          }
+        } @else {
+          <p>
+            {{
+              item.project.role === 'unknown'
+                ? 'Insufficient evidence to infer an application type.'
+                : 'Inferred from project and source evidence. Deployment is unknown.'
+            }}
+          </p>
+        }
+        <div class="shortcuts">
+          @if (method(item); as entry) {
+            <button class="call-link" (click)="openNode.emit(entry)">
+              <lucide-icon name="waypoints" [size]="14" />Call graph
+            </button>
+            <button (click)="openFlow.emit(entry)">
+              <lucide-icon name="workflow" [size]="14" />Business flow
+            </button>
+          }
+          @if (!item.worker) {
+            @if (nodes.get(item.project.id); as project) {
+              <button (click)="openNode.emit(project)">
+                <lucide-icon name="list-tree" [size]="14" />Structure
+              </button>
+            }
+          }
+        </div>
+        @if (!item.worker && canExplore(item.project)) {
+          <button class="all-workers" (click)="openModules.emit(item.project.id)">
+            Explore modules<lucide-icon name="arrow-right" [size]="14" />
+          </button>
+        }
+        <h3>Source evidence</h3>
+        @for (
+          site of item.worker
+            ? item.worker.registrations.concat(item.worker.declarations)
+            : item.project.evidence;
+          track $index
+        ) {
+          @if (nodes.get(site.owner); as owner) {
+            @if (owner.path) {
+              <button class="site" (click)="source(site)" [title]="owner.path + ' · L' + site.line">
+                <lucide-icon name="file-code-2" [size]="15" />
+                <span
+                  ><strong>{{ labels[site.kind] }}</strong
+                  ><small>{{ owner.path.split('/').pop() }} · L{{ site.line }}</small></span
+                >
+              </button>
+            }
+          }
+        }
+        @if (!item.worker) {
+          @if (item.project.workers.length) {
+            <button class="all-workers" (click)="showWorkers(item.project)">
+              Explore workers · {{ item.project.workers.length
+              }}<lucide-icon name="arrow-right" [size]="14" />
+            </button>
+          }
+          @if (item.project.routes.length) {
+            <h3>HTTP routes · {{ item.project.routes.length }}</h3>
+            <input
+              class="route-filter"
+              placeholder="Filter by route or method"
+              aria-label="Filter architecture routes"
+              [(ngModel)]="routeFilter"
+              (ngModelChange)="filterRoutes()"
+            />
+            @for (route of routes; track route.id) {
+              <button
+                class="site http-route"
+                (click)="openFlow.emit(route)"
+                [title]="'Business flow · ' + route.endpoint"
+              >
+                <b>{{ route.endpoint?.split(' ')?.[0] }}</b
+                ><span>{{ route.endpoint?.split(' ')?.slice(1)?.join(' ') }}</span>
+              </button>
+            } @empty {
+              <p>No matching routes.</p>
+            }
+            @if (routes.length === 20 && item.project.routes.length > 20) {
+              <p>Showing up to 20 routes. Filter to narrow the list.</p>
+            }
+          }
+        }
+      </section>
+    }
+  </div>
+}

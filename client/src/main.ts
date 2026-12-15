@@ -3,6 +3,9 @@ import { importProvidersFrom } from '@angular/core';
 import {
   LucideAngularModule,
   Network,
+  Globe,
+  Cpu,
+  Terminal,
   GitCompareArrows,
   FlaskConical,
   PanelLeft,
@@ -55,6 +58,9 @@ bootstrapApplication(App, {
     importProvidersFrom(
       LucideAngularModule.pick({
         Network,
+        Globe,
+        Cpu,
+        Terminal,
         GitCompareArrows,
         FlaskConical,
         PanelLeft,

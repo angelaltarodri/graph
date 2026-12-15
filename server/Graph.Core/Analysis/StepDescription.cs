@@ -10,10 +10,10 @@ namespace Graph.Core.Analysis;
 // evidence, failure behavior or guarantees about a runtime invocation.
 internal static class StepDescription
 {
-    static string Words(string name) => Regex.Replace(name.Trim('_').Replace('_', ' '),
+    internal static string Words(string name) => Regex.Replace(name.Trim('_').Replace('_', ' '),
         @"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ").ToLowerInvariant();
 
-    static string Name(ExpressionSyntax? expr) => expr switch
+    internal static string Name(ExpressionSyntax? expr) => expr switch
     {
         SimpleNameSyntax n => n.Identifier.ValueText,
         MemberAccessExpressionSyntax m => m.Name.Identifier.ValueText,
@@ -84,15 +84,17 @@ internal static class StepDescription
         _ => null
     };
 
-    static string Capitalize(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+    internal static string Capitalize(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 
     public static FlowHint? Describe(string kind, SyntaxNode? syntax)
     {
         if (kind == "decision" && syntax is ExpressionSyntax test && Condition(test) is { Length: > 0 and < 120 } question)
             return new("condition", Words(Name(test)), Capitalize(question) + "?");
-        if (kind == "loop" && syntax is ExpressionSyntax collection && syntax.Parent is CommonForEachStatementSyntax
-            && Name(collection) is { Length: > 0 } items)
-            return new("iterate", Words(items), "More items in " + Words(items) + "?");
+        if (kind == "loop" && syntax is ExpressionSyntax collection && syntax.Parent is CommonForEachStatementSyntax)
+        {
+            var items = collection is IdentifierNameSyntax or MemberAccessExpressionSyntax ? Words(Name(collection)) : "";
+            return new("iterate", items, $"Any {(items.Length > 0 ? items : "items")} left to process?");
+        }
         if (kind == "return" && syntax is ReturnStatementSyntax { Expression: IdentifierNameSyntax result })
             return new("return", Words(Name(result)), "Return " + Words(Name(result)));
         if (kind != "action") return null;

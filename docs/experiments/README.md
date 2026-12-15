@@ -13,6 +13,7 @@
 | [EXP-009](EXP-009.md) | Which paths can be excluded by supplied inputs and assumptions without executing the application? |
 | [EXP-010](EXP-010.md) | Can a repository map separate applications, hosted workers and tests while preserving navigation and scenario evidence? |
 | [EXP-011](EXP-011.md) | Can an application map explain the source of a module grouping and the direction of its dependencies? |
+| [EXP-012](EXP-012.md) | Can one operation show validation failures and conditional fields while preserving source and scenario evidence? |
 
 ## Protocol
 

@@ -97,8 +97,17 @@
         </button>
         @if (!trial) {
           <span>{{ data.steps.length }} {{ business ? 'cards' : 'steps' }}</span>
-          <span>{{ decisions }} {{ decisions === 1 ? 'branch' : 'branches' }}</span>
-          <span>{{ exits }} {{ business ? 'total ' : '' }}{{ exits === 1 ? 'exit' : 'exits' }}</span>
+          <span title="Includes decisions inside collapsed groups"
+            >{{ decisions }} {{ detailed || !business ? 'local' : 'modeled' }}
+            {{ decisions === 1 ? 'decision' : 'decisions' }}</span
+          >
+          @if (business && rejections) {
+            <span title="Explicit throws and inferred throwing helpers in this view"
+              >{{ rejections }} {{ rejections === 1 ? 'throw' : 'throws' }}</span
+            >
+          } @else {
+            <span>{{ exits }} {{ exits === 1 ? 'exit' : 'exits' }}</span>
+          }
         }
         @if (business) {
           <button class="test-button" (click)="showTests()" title="Related tests">
@@ -215,7 +224,13 @@
                 <small>L{{ item.line }}</small>
               </span>
               <strong>{{ item.label }}</strong>
-              @if (collapsed(item); as group) {
+              @if (item.validation; as check) {
+                <span class="fold"
+                  ><lucide-icon name="git-branch" [size]="12" />{{ check.decisions.length }}
+                  {{ check.decisions.length === 1 ? 'decision' : 'decisions' }} · {{ check.failures.length }}
+                  {{ check.failures.length === 1 ? 'throw' : 'throws' }}</span
+                >
+              } @else if (collapsed(item); as group) {
                 <span class="fold"
                   ><lucide-icon name="layers" [size]="12" />{{ group.members.length }} steps
                   @if (group.failures.length) {
@@ -293,6 +308,40 @@
           <h3>Source expression</h3>
           <code>{{ selected.source }}</code>
         }
+        @if (!trial && selected.validation; as check) {
+          <h3>Validation checks</h3>
+          @if (selected.branches.length > 1 || expanded.has(selected.id)) {
+            <button
+              class="expand-group"
+              [attr.aria-expanded]="expanded.has(selected.id)"
+              (click)="showCheck(selected.id)"
+            >
+              <lucide-icon name="git-branch" [size]="15" />{{
+                expanded.has(selected.id) ? 'Collapse checks' : 'Expand checks'
+              }}
+            </button>
+          }
+          @for (id of check.decisions; track id) {
+            @if (validationStep(id); as test) {
+              <button
+                class="part"
+                [class.matched]="matchedParts.has(id)"
+                (click)="showCheck(selected.id, id)"
+              >
+                <small>L{{ test.line }}</small
+                ><span>{{ test.hint?.title || test.label }}</span>
+              </button>
+            }
+          }
+          <p class="limit">
+            A normal return continues the caller. Each rejection opens the original throw site.
+          </p>
+        }
+        @if (!trial && selected.validator != null) {
+          <button class="expand-group" (click)="select(selected.validator)">
+            <lucide-icon name="arrow-left" [size]="15" />View validation call
+          </button>
+        }
         @if (block; as group) {
           @if (!trial && !detailed && group.members.length > 1) {
             <button
@@ -356,6 +405,7 @@
             @let target = step(edge.to);
             <button
               class="route"
+              [class.rejection]="!trial && typeOf(target) === 'failure'"
               [attr.data-path]="trial?.edge(selected.id, edge.to)"
               (click)="select(edge.to)"
             >

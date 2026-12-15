@@ -157,7 +157,8 @@ export class Scenario {
       const field = this.fields.get(id) ?? {
         id,
         path: name,
-        label: words(name.split('.').at(-1)!),
+        label: t.op === 'state' && name.endsWith('()') && s.hint?.role === 'guard'
+          ? s.hint.title : words(name.split('.').at(-1)!),
         state: t.op === 'state',
         type: t.type!,
         step: s,

@@ -46,6 +46,10 @@ Revision 19 adds [LINQ captions](../../server/Graph.Core/Analysis/LinqCalls.cs) 
 
 The [operation view](../../client/src/features/business-flow/operation.ts) preserves root IDs and assigns separate display IDs to nested occurrences. A step retains its method, local ID, source offset and context. Only normal exits resume the caller. A supplied callback has its own terminal paths. Its execution and timing remain unknown. Evidence matching excludes the enclosing callback call from attribution of its body. Folding never crosses an ownership or callback boundary.
 
+[Conditional values](../../server/Graph.Core/Analysis/ExpressionFlow.cs) are read from the saved source on demand. Selected local initializations, assignments, returns and direct initializer fields can split at `?:` or `?? throw`. Each modeled test and arm has a separate source span. An arm that throws has no continuation. Other arms rejoin the following initializer or statement when one exists. A recognized HTTP result wrapping one awaited dispatch can expose the handler before the response. These projections reuse revision 19 snapshots.
+
+The overview can inspect a validation body in the root or its first delegated layer. Closing a validation card only changes the presentation. Scenario reachability uses its expanded decisions. Repeated visits retain separate display IDs and input bindings. Only supported direct argument paths are forwarded. A mediator dispatch alone supplies no field mapping. The number of modeled throws counts occurrences and cannot establish complete exception coverage.
+
 ## Scenario evidence
 
 [Scenario terms](../../server/Graph.Domain/ScenarioRule.cs) describe a bounded predicate on a decision in a saved method. Leaves distinguish literals, parameter paths, assumed state and unknown expressions. A call result is an assumption unless a supported expression and its source evidence supply the operation. The reader never invokes a target. UI values remain independent of the stored graph, annotations and test results.

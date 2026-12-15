@@ -74,6 +74,10 @@ Select a method or HTTP action on **Map** and choose **Business flow**. On a sma
 
 **Overview** can follow a controller into a handler or registered service. Read the method name under **Step details** to see where a card came from. For a registered implementation, use **View registration** to check the mapping. **Detailed** opens the selected method with all groups expanded. Use browser Back to return to the original overview. **Follow a call** lets you open an individual method and return with the arrow beside its title.
 
+When a **Validation** card has a **Pass** arrow, follow it to see what happens if the helper returns normally. Follow **Reject** to inspect a throw in the helper. In **Validation checks**, select a condition or **Expand checks** to see the individual decisions. Use **View validation call** to return to the caller and **Collapse checks** to restore the summary. Large checks and checks with a recognized write may already be expanded.
+
+A **Detailed** view can show fewer decisions than **Overview** because it stays in one method. Look for decisions inside individual field assignments, including a missing value that can stop object creation. Open **Scenario Explorer** from **Overview** to try an input or assumption across the modeled checks. A link saved before the flow changed may reopen at the beginning to avoid selecting an unrelated step.
+
 ![Business flow with a shipping decision, optional delivery and common invoice insert](images/business-flow.png)
 
 1. Start with the main decisions. In this example **Yes** assigns a delivery and **No** bypasses that step. Both paths reach the invoice insert. Hover or focus an answer to trace its arrow and highlight both ends. Click it to go to the destination. Red arrows lead to explicit or inferred throws.

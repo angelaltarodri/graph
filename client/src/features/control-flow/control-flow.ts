@@ -98,6 +98,7 @@ export class ControlFlowView {
   index = 0;
   decisions = 0;
   exits = 0;
+  rejections = 0;
   error = '';
   history: number[] = [];
   private ticket = 0;
@@ -238,7 +239,11 @@ export class ControlFlowView {
   private signature = '';
   private revision() {
     const ids = new Set(this.raw?.steps.map((s) => s.owner ?? this.focus.id));
-    this.signature = key([...ids].map((id) => id + this.nodes.get(id)?.hash).join('|'));
+    // Preserve existing bookmarks except where new expression steps change local IDs.
+    const structure = this.raw?.steps.some((s) => s.hint?.role === 'choice')
+      ? JSON.stringify(this.raw.steps.map((s) => [s.id, s.startOffset, s.kind]))
+      : '';
+    this.signature = key([...ids].map((id) => id + this.nodes.get(id)?.hash).join('|') + structure);
   }
   capture(): Partial<ViewState> {
     return {
@@ -431,8 +436,24 @@ export class ControlFlowView {
       }
     }
     this.diagram = layoutFlow(this.data);
-    this.decisions = this.data.steps.filter((s) => typeOf(s) === 'decision' || s.kind === 'loop').length;
+    this.rejections = this.raw!.steps.filter((s) => typeOf(s) === 'failure').length;
+    this.decisions = this.raw!.steps.filter((s) => typeOf(s) === 'decision' || s.kind === 'loop').length;
     this.exits = this.raw!.steps.filter((s) => !s.branches.length && s.kind !== 'unknown').length;
+  }
+  validationStep(id: number) {
+    return this.raw?.steps.find((s) => s.id === id);
+  }
+  showCheck(id: number, step?: number) {
+    if (step == null && this.expanded.has(id)) this.expanded.delete(id);
+    else this.expanded.add(id);
+    this.hover = undefined;
+    this.history = [];
+    this.project();
+    this.updateMatches();
+    this.select(step ?? id, false, false);
+    requestAnimationFrame(() => {
+      if (this.selected) this.viewport?.reveal(this.selected.id);
+    });
   }
   toggle(block: Block, id = block.id) {
     if (this.expanded.has(block.id)) this.expanded.delete(block.id);

@@ -59,6 +59,8 @@ The same control-flow request returns optional syntax-derived captions and sourc
 
 [Operation composition](../client/src/features/business-flow/operation.ts) loads at most six primary delegations one level deep and reuses repeated targets per projection. Candidates include a direct source call in an API entry point, a single inferred handler or a service mapped by a supported generic `AddScoped`, `AddTransient` or `AddSingleton` registration. Competing mappings stay separate. The [framework reader](../server/Graph.Core/Analysis/AspNetCore/FrameworkCalls.cs) also recognizes selected Identity, test assertion and HTTP result calls. Overview and Detailed expose one directly supplied block lambda at a time. See [EXP-008](experiments/EXP-008.md).
 
+The overview also inspects up to eight validation call sites in the root and its primary delegations. It expands up to twelve occurrences, reusing the loaded body for repeated calls. A primary, resolved call with a supported verb such as `Validate` or `Ensure` is only a candidate. A body needs a decision, a throw, a normal continuation and at most 32 steps. Loops, callbacks, ambiguous targets and unknown steps prevent expansion. Summaries keep each rejection separate. More than three throws or a matched write keeps the checks open. See [EXP-012](experiments/EXP-012.md).
+
 Both flow views align parallel branches by parent, reserve distinct ports and horizontal intervals and route long paths outside the rows they span. Hover or focus highlights individual alternatives. See [EXP-007](experiments/EXP-007.md) for checks and limits.
 
 ## System architecture

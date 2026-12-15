@@ -456,6 +456,17 @@
   color: #087765;
   font-size: 12px;
 }
+.route.rejection {
+  border-color: #efd3d2;
+  background: #fff8f7;
+  color: #8a393d;
+}
+.route.rejection span {
+  color: #a73740;
+}
+.route.rejection:hover {
+  border-color: #cd6868;
+}
 .route b {
   margin-right: auto;
   overflow-wrap: anywhere;

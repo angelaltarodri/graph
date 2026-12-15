@@ -6,6 +6,7 @@ export type Call = {
   primary?: boolean;
   registration?: string;
   registrationLine?: number;
+  validationCandidate?: boolean;
 };
 export type Term = { op: string; type?: string; value?: string; args?: Term[] };
 export type Step = {
@@ -23,6 +24,8 @@ export type Step = {
   branches: Branch[];
   owner?: string;
   localId?: number;
+  validation?: { members: number[]; failures: number[]; decisions: number[]; next: number };
+  validator?: number;
   callback?: Flow;
   context?: string;
   calls: Call[];
@@ -161,9 +164,15 @@ export function layoutFlow(flow: Flow) {
       const children = c.step.branches
         .map((b) => nodes.get(b.to)!)
         .filter((child) => child.rank === i + 1 && child.incoming.length === 1);
-      const desired = children.length
-        ? children.reduce((sum, child) => sum + child.x, 0) / children.length
-        : c.x;
+      // Keep the continuation on the same track when the other
+      // branches end in throws, including multiple validation exits.
+      const continuing = children.filter((child) => typeOf(child.step) !== 'failure');
+      const desired =
+        continuing.length === 1 && children.length > 1
+          ? continuing[0].x
+          : children.length
+            ? children.reduce((sum, child) => sum + child.x, 0) / children.length
+            : c.x;
       c.x = Math.max(minimum, Math.min(desired, right - width - (group.length - j - 1) * stride));
       minimum = c.x + stride;
     });

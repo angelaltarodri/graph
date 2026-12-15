@@ -58,6 +58,25 @@ internal static class StepDescription
 
     static string? Condition(ExpressionSyntax expr) => expr switch
     {
+        IsPatternExpressionSyntax { Pattern: RecursivePatternSyntax { Type: null, PositionalPatternClause: null,
+            PropertyPatternClause.Subpatterns.Count: 0 } } test when Name(test.Expression) is { Length: > 0 } item =>
+            Words(item) + " provided",
+        PrefixUnaryExpressionSyntax { Operand: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "HasValue" } member }
+            neg when neg.IsKind(SyntaxKind.LogicalNotExpression) && Name(member.Expression).Length > 0 =>
+            Words(Name(member.Expression)) + " missing",
+        BinaryExpressionSyntax b when b.Left is BinaryExpressionSyntax sum && sum.IsKind(SyntaxKind.AddExpression)
+            && Name(sum.Left).EndsWith("Count") && Name(sum.Right).EndsWith("Count")
+            && b.IsKind(SyntaxKind.EqualsExpression) && b.Right.ToString() == "0" =>
+            "combined " + (Words(Name(sum.Left)).Split(' ').Reverse().Skip(1).FirstOrDefault() is { } unit &&
+                Words(Name(sum.Right)).EndsWith(unit + " count") ? unit + " " : "") + "count is zero",
+        BinaryExpressionSyntax b when b.Left is BinaryExpressionSyntax sum && sum.IsKind(SyntaxKind.AddExpression)
+            && Name(sum.Left).EndsWith("Count") && Name(sum.Right).EndsWith("Count")
+            && b.IsKind(SyntaxKind.GreaterThanExpression) && Name(b.Right).Length > 0 =>
+            "combined count exceeds " + Words(Name(b.Right)),
+        BinaryExpressionSyntax b when b.Left is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Count" } collection
+            && b.Right.ToString() == "0" && Name(collection.Expression).Length > 0 &&
+            b.Kind() is SyntaxKind.GreaterThanExpression or SyntaxKind.EqualsExpression =>
+            Words(Name(collection.Expression)) + (b.IsKind(SyntaxKind.EqualsExpression) ? " empty" : " present"),
         BinaryExpressionSyntax cmp when Comparison(cmp) is { } comparison => comparison,
         BinaryExpressionSyntax b when b.Kind() is SyntaxKind.EqualsExpression or SyntaxKind.NotEqualsExpression &&
             b.Right.IsKind(SyntaxKind.NullLiteralExpression) && Name(b.Left) is { Length: > 0 } operand =>
@@ -86,6 +105,20 @@ internal static class StepDescription
 
     internal static string Capitalize(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 
+    internal static string? CreationTitle(BaseObjectCreationExpressionSyntax creation, string entity)
+    {
+        var fields = creation.Initializer?.Expressions.OfType<AssignmentExpressionSyntax>()
+            .Where(a => a.IsKind(SyntaxKind.SimpleAssignmentExpression) &&
+                a.Right is MemberAccessExpressionSyntax m && char.IsUpper(Name(m).FirstOrDefault())).ToList();
+        if (fields == null) return null;
+        string? Attribute(string suffix) => fields.FirstOrDefault(a => Name(a.Left).EndsWith(suffix, StringComparison.Ordinal))
+            is { } field ? Words(Name(field.Right)) : null;
+        var status = Attribute("Status") ?? Attribute("State");
+        return status == null ? null : "Create " + status + " " + (Attribute("Kind") ?? entity);
+    }
+
+    static string Receiver(string name) => Regex.Replace(Words(name), @" (support|service|helper|extensions|utils)$", "");
+
     public static FlowHint? Describe(string kind, SyntaxNode? syntax)
     {
         if (kind == "decision" && syntax is ExpressionSyntax test && Condition(test) is { Length: > 0 and < 120 } question)
@@ -97,6 +130,9 @@ internal static class StepDescription
         }
         if (kind == "return" && syntax is ReturnStatementSyntax { Expression: IdentifierNameSyntax result })
             return new("return", Words(Name(result)), "Return " + Words(Name(result)));
+        if (kind == "return" && syntax is ReturnStatementSyntax { Expression: InvocationExpressionSyntax mapping }
+            && Words(Name(mapping)) is { } mapper && mapper.StartsWith("map "))
+            return new("return", mapper[4..], "Return " + mapper[4..]);
         if (kind != "action") return null;
 
         var (target, value) = syntax switch
@@ -106,6 +142,9 @@ internal static class StepDescription
             _ => ("", syntax as ExpressionSyntax)
         };
         var subject = Words(target);
+        if (syntax is VariableDeclaratorSyntax && value is MemberAccessExpressionSyntax time &&
+            Name(time) is "Now" or "UtcNow")
+            return new("prepare", "timestamp", "Read the current time");
         if (value is AwaitExpressionSyntax awaited) value = awaited.Expression;
         if (value is BaseObjectCreationExpressionSyntax creation)
         {
@@ -113,6 +152,8 @@ internal static class StepDescription
             if (entity.Length == 0) return null;
             var title = subject.Length > 0 && syntax is AssignmentExpressionSyntax
                 ? "Assign " + subject : "Prepare " + entity;
+            if (syntax is VariableDeclaratorSyntax && CreationTitle(creation, entity) is { } description)
+                return new("create", entity, description);
             var attributes = creation.Initializer?.Expressions.OfType<AssignmentExpressionSyntax>()
                 .Where(a => a.IsKind(SyntaxKind.SimpleAssignmentExpression) &&
                     (a.Right is LiteralExpressionSyntax literal && literal.Token.Value is bool ||
@@ -122,13 +163,23 @@ internal static class StepDescription
                 .Take(1).FirstOrDefault();
             return new("create", entity, attributes == null ? title : title + " · " + attributes);
         }
+        if (syntax is VariableDeclaratorSyntax && value is MemberAccessExpressionSyntax read &&
+            read.Expression is IdentifierNameSyntax origin && Name(read).Length > 0 &&
+            string.Equals(Name(read), target, StringComparison.OrdinalIgnoreCase))
+            return new("extract", Words(Name(origin)), "Use " + subject + " from " + Words(Name(origin)));
         if (value is InvocationExpressionSyntax invocation && Name(invocation) is { Length: > 0 } operation &&
             (operation.EndsWith("Async", StringComparison.Ordinal) || subject.Length == 0))
         {
             var action = Words(operation.EndsWith("Async", StringComparison.Ordinal) ? operation[..^5] : operation);
-            if (action.StartsWith("execute ") || action.StartsWith("register ") || action.StartsWith("queue "))
+            var owner = invocation.Expression is MemberAccessExpressionSyntax m ? Receiver(Name(m.Expression)) : "";
+            if (action is "apply" or "sync" && owner.Length > 0)
+                return new("invoke", subject, Capitalize(action) + " " + owner);
+            if (action.Split(' ')[0] is "calculate" or "resolve" or "load" or "build" or "validate" or "ensure"
+                or "check" or "register" or "execute" or "queue" or "create" or "verify" or "require" or "guard")
                 return new("invoke", subject, Capitalize(action));
-            if (subject.Length > 0) return new("invoke", subject, "Call " + action + " for " + subject);
+            if (action.StartsWith("stage ") && owner.Length > 0)
+                return new("invoke", subject, "Stage " + owner);
+            if (subject.Length > 0) return new("invoke", subject, "Call " + action);
         }
         if (subject.Length > 0)
             return new(syntax is VariableDeclaratorSyntax ? "prepare" : "assign", subject,

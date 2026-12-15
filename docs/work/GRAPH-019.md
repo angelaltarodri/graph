@@ -16,6 +16,7 @@ A developer can select an operation in an unfamiliar application, follow a short
    - **4.1. Restorable views and operation context**. Distinguish application code from test setup, follow bounded delegations and reopen evidence at the selected step.
 5. **Scenario selection**. Let a developer supply request values and assumptions about stored state. Highlight reachable paths, preserve unknown alternatives and explain each exclusion. Include explicit values, defaults and rejection cases.
    - **5.1. Scenario readability**. Retain step types on possible paths. Use a consistent line and arrowhead for each path state.
+   - **5.2. Business Flow Intelligence**. Expose supported validation calls and conditional values in the same operation. Keep the caller, rejection sites, assumptions and source links available at both levels.
 
 Runtime observations, complete [failure modeling](GRAPH-008.md) and [TypeScript support](GRAPH-018.md) have separate acceptance criteria.
 
@@ -35,4 +36,6 @@ Milestone 5 adds [Scenario Explorer](../user-guide.md#explore-a-scenario) to Bus
 
 Milestone 5.1 simplifies the [scenario legend](../reading-the-map.md#reading-a-scenario). [Visual checks](../experiments/EXP-010.md) cover both branches of a decision, excluded steps, source locations and arrowheads.
 
-The initial milestone is implemented for a bounded set of source constructs. Further work includes richer expression support, propagation through framework pipelines, and explanations across more than one delegated layer. The framework work in [GRAPH-005](GRAPH-005.md) remains active. Recovery and observed execution stay separate.
+Milestone 5.2 adds [validation checks](../user-guide.md#read-a-business-flow), conditional values, guard captions and navigation from a wrapped HTTP result into its handler. [EXP-012](../experiments/EXP-012.md) compares one saved operation across versions and checks independent fixtures.
+
+Further work includes richer expression support, propagation through framework pipelines and calls beyond the supported delegation and validation layers. The framework work in [GRAPH-005](GRAPH-005.md) remains active. Recovery and observed execution stay separate.

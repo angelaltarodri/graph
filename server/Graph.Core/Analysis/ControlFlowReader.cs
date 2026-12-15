@@ -7,7 +7,7 @@ using Microsoft.CodeAnalysis.Text;
 namespace Graph.Core.Analysis;
 
 /// <summary>Projects a selected saved declaration without rebuilding the solution.</summary>
-public static class ControlFlowReader
+public static partial class ControlFlowReader
 {
     public static ControlFlow Read(CodeGraph graph, IReadOnlyDictionary<string, string> files, string owner)
     {
@@ -19,7 +19,7 @@ public static class ControlFlowReader
 
     // Assign every statement its normal successor. Lower blocks from the end so
     // both arms share one continuation, even with nested exits and loop jumps.
-    private sealed class Reader(CodeGraph graph, IReadOnlyDictionary<string, string> files, Node method, int depth = 0)
+    private sealed partial class Reader(CodeGraph graph, IReadOnlyDictionary<string, string> files, Node method, int depth = 0)
     {
         readonly ILookup<string, ServiceBinding> bindings = graph.Bindings.ToLookup(b => b.Contract);
         readonly ILookup<int, CallHint> hints = graph.Hints.Where(h => h.Owner == method.Id).ToLookup(h => h.Site);
@@ -125,9 +125,19 @@ public static class ControlFlowReader
             var hint = call == null ? null : hints[call.SpanStart].FirstOrDefault()?.Description;
             if (hint != null && (primary != null || hint.Role is "query" or "lookup" or "condition" or "return"))
             {
+                if (kind == "action" && hint.Role == "query" && hint.Subject.Length > 0 &&
+                    call is { Expression: MemberAccessExpressionSyntax { Expression: InvocationExpressionSyntax select } } &&
+                    StepDescription.Name(call) == "ToList" && StepDescription.Name(select) == "Select" &&
+                    select.ArgumentList.Arguments is [{ Expression: SimpleLambdaExpressionSyntax { Body: InvocationExpressionSyntax builder } }] &&
+                    StepDescription.Words(StepDescription.Name(builder)).StartsWith("build "))
+                    return new("assign", hint.Subject, "Build " + hint.Subject);
                 if (kind == "return" || kind == "action" && hint.Role != "http") return hint;
+                if (kind == "decision" && hint.Role == "condition" && syntax is not PrefixUnaryExpressionSyntax &&
+                    GuardDescription.Query(call!) is { } match) return match;
                 if (kind is "decision" or "loop" && hint.Role == "condition") return hint;
             }
+            if (kind == "decision" && syntax is ExpressionSyntax test && GuardDescription.RequiredFields(test) != null)
+                return new("guard", "Required fields missing", "Any required fields missing?");
             if (kind == "decision" && LookupCheck(syntax) is { } check) return check;
             return StepDescription.Describe(kind, syntax);
         }
@@ -163,23 +173,25 @@ public static class ControlFlowReader
             _ => syntax.ToString()
         };
 
-        int Step(string kind, SyntaxNode? syntax, string label, int? next = null)
+        int Step(string kind, SyntaxNode? syntax, string label, int? next = null,
+            TextSpan? slice = null, FlowHint? caption = null)
         {
             var id = steps.Count;
             var calls = new List<FlowCall>();
-            var primary = OuterCall(syntax);
+            var primary = slice == null ? OuterCall(syntax) : null;
             if (syntax != null && syntax is not (AnonymousFunctionExpressionSyntax or ForStatementSyntax) && kind != "unknown")
             {
                 // Calls in nested lambdas and local functions have separate execution contexts.
                 var positions = syntax.DescendantNodesAndSelf(n => n is not AnonymousFunctionExpressionSyntax
                     and not LocalFunctionStatementSyntax).Where(n => n is InvocationExpressionSyntax or BaseObjectCreationExpressionSyntax)
-                    .Select(n => n.SpanStart).Distinct();
+                    .Where(n => slice == null || slice.Value.Contains(n.SpanStart)).Select(n => n.SpanStart).Distinct();
                 foreach (var position in positions)
                 {
                     foreach (var link in sites[position])
                     {
                         var outer = primary?.SpanStart == position;
-                        calls.Add(new(link.To, link.Kind, link.Line, outer));
+                        calls.Add(new(link.To, link.Kind, link.Line, outer, ValidationCandidate:
+                            outer && link.Kind == "calls" && CanInspectValidation(primary!, link.To)));
                         var matches = bindings[link.To].ToArray();
                         foreach (var binding in matches)
                             calls.Add(new(binding.Implementation, matches.Length == 1 ? "implementation" : "possibleImplementation",
@@ -187,8 +199,8 @@ public static class ControlFlowReader
                     }
                 }
             }
-            var source = Source(syntax);
-            var hint = Caption(kind, syntax, primary);
+            var source = slice is { } span ? syntax!.SyntaxTree.GetText().ToString(span).Trim() : Source(syntax);
+            var hint = caption ?? Caption(kind, syntax, primary);
             ControlFlow? callback = null;
             if (primary != null && kind is "action" or "return")
             {
@@ -204,6 +216,12 @@ public static class ControlFlowReader
                 kind == "decision" && syntax is ExpressionSyntax condition ? scenario!.Read(condition) : null,
                 kind == "action" ? ScenarioReader.CreatedMember(syntax) : null,
                 primary != null && calls.Any(c => c.Primary) ? scenario!.Forwarded(primary) : null);
+            if (slice is { } part)
+            {
+                var lines = syntax!.SyntaxTree.GetLineSpan(part);
+                step = step with { Line = lines.StartLinePosition.Line + 1, End = lines.EndLinePosition.Line + 1,
+                    StartOffset = part.Start, EndOffset = part.End, CreatedMember = null };
+            }
             steps.Add(step);
             if (next != null) Connect(id, "Next", next.Value);
             return id;
@@ -281,8 +299,9 @@ public static class ControlFlowReader
                     return Step("continue", item, "Continue loop", target);
                 case BreakStatementSyntax when jumps.Break is int target:
                     return Step("break", item, "Break", target);
-                case ReturnStatementSyntax { Expression: ConditionalExpressionSyntax choice }:
-                    return ExpressionBody(choice);
+                case ReturnStatementSyntax { Expression: { } result } when WrappedDispatch(result) is int start: return start;
+                case ReturnStatementSyntax { Expression: { } value } when HasChoice(value):
+                    return Value(value, null, "return", item);
                 case ReturnStatementSyntax ret:
                     return Step("return", ret, ret.Expression == null ? "Return" : "Return " + Compact(ret.Expression));
                 case ThrowStatementSyntax thr:
@@ -309,8 +328,8 @@ public static class ControlFlowReader
 
         int ExpressionBody(ExpressionSyntax expression) => expression switch
         {
-            ConditionalExpressionSyntax ternary => Choice(ternary.Condition,
-                ExpressionBody(ternary.WhenTrue), ExpressionBody(ternary.WhenFalse)),
+            _ when WrappedDispatch(expression) is int start => start,
+            _ when HasChoice(expression) => Value(expression, null, "return", expression),
             ThrowExpressionSyntax thr => Step("throw", thr, ExceptionLabel(thr.Expression)),
             _ => Step("return", expression, "Finish with " + Compact(expression))
         };
@@ -321,7 +340,8 @@ public static class ControlFlowReader
             {
                 var expression = variable.Initializer?.Value;
                 if (expression == null) continue;
-                next = Step("action", variable, "Set " + variable.Identifier.ValueText + " = " + Summary(expression), next);
+                next = HasChoice(expression) ? Value(expression, next, "action", variable)
+                    : Step("action", variable, "Set " + variable.Identifier.ValueText + " = " + Summary(expression), next);
             }
             return next;
         }
@@ -336,6 +356,9 @@ public static class ControlFlowReader
 
         int Action(ExpressionSyntax expression, int next)
         {
+            if (expression is AssignmentExpressionSyntax set && set.IsKind(SyntaxKind.SimpleAssignmentExpression)
+                && set.Left is IdentifierNameSyntax or MemberAccessExpressionSyntax && HasChoice(set.Right))
+                return Value(set.Right, next, "action", set);
             var label = expression is AssignmentExpressionSyntax assignment
                 ? Compact(assignment.Left) + " " + assignment.OperatorToken + " " + Summary(assignment.Right)
                 : Summary(expression);

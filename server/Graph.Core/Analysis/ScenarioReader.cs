@@ -62,12 +62,23 @@ internal sealed class ScenarioReader(CodeGraph graph, Node owner, Func<Node, Syn
     int budget;
     record Scope(Node Method, Dictionary<string, Term> Arguments, int Depth);
 
+    public ScenarioRule Missing(ExpressionSyntax value)
+    {
+        aliases.Clear();
+        sources.Clear();
+        budget = 96;
+        var term = Apply("==", Read(value, "presence", new(owner, [], 0)), new Term("null"));
+        return FitsResponse(term) ? new(term, sources.Distinct().ToList()) : new(Unknown, []);
+    }
+
     public ScenarioRule Read(ExpressionSyntax test)
     {
         aliases.Clear();
         sources.Clear();
         budget = 96;
-        var term = Read(test, "boolean", new(owner, [], 0));
+        var term = GuardDescription.RequiredFields(test) is { } conditions
+            ? conditions.Select(c => Read(c, "boolean", new(owner, [], 0))).Aggregate((a,b) => Apply("||",a,b))
+            : Read(test, "boolean", new(owner, [], 0));
         return FitsResponse(term) ? new(term, sources.Distinct().ToList()) : new(Unknown, []);
     }
 
@@ -86,6 +97,14 @@ internal sealed class ScenarioReader(CodeGraph graph, Node owner, Func<Node, Syn
         if (--budget <= 0 || expr == null) return Unknown;
         switch (expr)
         {
+            case MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax id, Name.Identifier.ValueText: "HasValue" }
+                when scope.Depth == 0 && body is MethodDeclarationSyntax declarationSyntax &&
+                declarationSyntax.ParameterList.Parameters.Any(p => p.Identifier.ValueText == id.Identifier.ValueText &&
+                    p.Type is NullableTypeSyntax { ElementType: PredefinedTypeSyntax }):
+                return Apply("!=", Read(id, "presence", scope), new Term("null"));
+            case AwaitExpressionSyntax { Expression: InvocationExpressionSyntax awaited } when scope.Depth == 0 &&
+                type == "boolean" && StepDescription.Name(awaited) is { Length: > 0 } operation:
+                return new("state", operation + "()", "boolean");
             case ParenthesizedExpressionSyntax group:
                 return Read(group.Expression, type, scope);
             case LiteralExpressionSyntax literal:
@@ -165,6 +184,8 @@ internal sealed class ScenarioReader(CodeGraph graph, Node owner, Func<Node, Syn
     {
         switch (pattern)
         {
+            case RecursivePatternSyntax { Type: null, PositionalPatternClause: null, PropertyPatternClause.Subpatterns.Count: 0 }:
+                return Apply("!=", Read(value, "presence", scope), new Term("null"));
             case UnaryPatternSyntax not:
                 return Apply("not", Pattern(value, not.Pattern, scope));
             case ConstantPatternSyntax { Expression: LiteralExpressionSyntax lit }:
@@ -237,8 +258,8 @@ internal sealed class ScenarioReader(CodeGraph graph, Node owner, Func<Node, Syn
         }
         // Unmodeled boolean calls are outcomes the developer may explicitly
         // assume, never inferred return values or observations of a database.
-        if (scope.Depth == 0 && type == "boolean" && Path(call.Expression) is { } symbol)
-            return new("state", symbol + "()", "boolean");
+        if (scope.Depth == 0 && type is "boolean" or "presence" && Path(call.Expression) is { } symbol)
+            return new("state", symbol + "()", type);
         return Unknown;
     }
 }
